@@ -1,2 +1,7 @@
 packages:
   - packages/*
+
+# onnxruntime-web brings protobufjs, whose install script only checks its version: skipped, and said so, so
+# pnpm 12 does not stop on it.
+allowBuilds:
+  protobufjs: false
