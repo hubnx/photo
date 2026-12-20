@@ -1,0 +1,47 @@
+import { createElement, icons, type IconNode } from 'lucide';
+
+/** Converts a Lucide icon name (kebab-case like 'undo-2' or PascalCase like 'Undo2') to its icons key. */
+export function toLucideIconKey(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return '';
+  if (!/[-_\s]/.test(trimmed) && /^[A-Z]/.test(trimmed)) return trimmed;
+  return trimmed
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('');
+}
+
+/** Resolves a Lucide icon node by kebab-case or PascalCase name, or null if not found. */
+export function resolveIconNode(name: string): IconNode | null {
+  const direct = icons[name as keyof typeof icons];
+  if (direct) return direct;
+  const key = toLucideIconKey(name);
+  return icons[key as keyof typeof icons] ?? null;
+}
+
+export interface IconOptions {
+  size?: number;
+  className?: string;
+}
+
+/** Creates a decorative Lucide SVG element. Falls back to a plain square and warns if unknown. */
+export function createIcon(name: string, options: IconOptions = {}): SVGElement {
+  const size = options.size ?? 20;
+  let node = resolveIconNode(name);
+  if (!node) {
+    console.warn('shell.icon_missing', { name });
+    node = icons.Square;
+  }
+  const attrs: Record<string, string | number> = {
+    width: size,
+    height: size,
+    'stroke-width': 2,
+    'aria-hidden': 'true',
+    focusable: 'false',
+  };
+  if (options.className) {
+    attrs.class = options.className;
+  }
+  return createElement(node, attrs);
+}

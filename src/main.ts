@@ -1,9 +1,13 @@
 import './styles/tokens.css';
+import './shell/shell.css';
 import { createEditor } from './core/editor';
+import { mountShell } from './shell/shell';
 import { tools } from './tools';
 
-// The app shell (docs/release-1.md, part 3) replaces this placeholder.
 const editor = createEditor();
-const app = document.querySelector<HTMLDivElement>('#app')!;
-app.textContent = `hubnx Photo: ${tools.length} tools`;
-void editor;
+const app = document.querySelector<HTMLDivElement>('#app');
+if (!app) {
+  throw new Error('shell.mount_missing_root: #app element not found');
+}
+
+mountShell(app, { editor, tools });

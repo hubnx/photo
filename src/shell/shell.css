@@ -1,0 +1,723 @@
+/* hubnx Photo shell layout and controls (docs/ui.md §2–6, §8).
+   Uses only tokens from src/styles/tokens.css and rem units (1px allowed for hairline borders). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.shell [hidden] {
+  display: none !important;
+}
+
+.shell {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--page);
+  color: var(--ink);
+}
+
+/* Shared button kinds (docs/ui.md §5) */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  min-height: var(--height);
+  padding: 0 var(--space-16);
+  border: 0;
+  border-radius: var(--radius);
+  font: 500 var(--size-14) / 1.5 var(--font);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button-main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.button-main:not(:disabled):hover {
+  background: var(--accent-hover);
+}
+
+.button-secondary {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.button-secondary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--ink) 7%, var(--surface-2));
+}
+
+.button-quiet {
+  background: transparent;
+  color: var(--ink);
+}
+
+.button-quiet:not(:disabled):hover {
+  background: var(--surface-2);
+}
+
+.button-icon {
+  width: var(--height);
+  height: var(--height);
+  min-width: var(--height);
+  min-height: var(--height);
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.button-icon:not(:disabled):hover {
+  background: var(--surface-2);
+}
+
+.button-danger {
+  background: transparent;
+  color: var(--wrong);
+}
+
+.button-danger:not(:disabled):hover {
+  background: var(--surface-2);
+}
+
+/* Top bar (§4, §6) */
+.shell-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-12);
+  height: var(--top-bar);
+  padding: 0 max(var(--space-16), env(safe-area-inset-right)) 0
+    max(var(--space-16), env(safe-area-inset-left));
+  background: var(--page);
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+.shell-app-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.shell-app-icon svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.shell-app-name {
+  font-size: var(--size-16);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.shell-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--size-14);
+}
+
+.shell-history {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+}
+
+.shell-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  min-width: 0;
+}
+
+.shell-download svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* Settings menu (§5) */
+.shell-settings {
+  position: relative;
+}
+
+.shell-menu {
+  position: absolute;
+  top: calc(100% + var(--space-8));
+  right: 0;
+  z-index: 20;
+  min-width: 12.5rem;
+  max-width: calc(100vw - var(--space-16));
+  max-height: calc(100dvh - var(--top-bar) - var(--space-16));
+  overflow-y: auto;
+  padding: var(--space-8);
+  background: var(--page);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow);
+}
+
+.shell-menu-heading {
+  padding: var(--space-4) var(--space-8);
+  color: var(--muted);
+  font-size: var(--size-12);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.shell-menu-separator {
+  height: 1px;
+  margin: var(--space-8) 0;
+  background: var(--line);
+  border: 0;
+}
+
+.shell-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: var(--height-small);
+  padding: var(--space-4) var(--space-8);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 400 var(--size-14) / 1.5 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.shell-menu-item:hover {
+  background: var(--surface-2);
+}
+
+.shell-menu-item[aria-checked='true'] {
+  background: var(--selected);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+.shell-menu-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.shell-menu-item[aria-checked='false'] .shell-menu-check svg {
+  visibility: hidden;
+}
+
+/* Workspace: default wide & medium (§6) */
+.shell-workspace {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'rail panel stage';
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Tool rail (§4, §5) */
+.shell-rail {
+  grid-area: rail;
+  display: flex;
+  flex-direction: column;
+  width: var(--rail);
+  min-height: 0;
+  padding: var(--space-8) var(--space-4);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.shell-rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.shell-rail-group + .shell-rail-group {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}
+
+.shell-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: var(--touch);
+  padding: var(--space-8) var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 500 var(--size-12) / 1.25 var(--font);
+  text-align: center;
+  cursor: pointer;
+}
+
+.shell-tool:hover {
+  background: var(--surface-2);
+}
+
+.shell-tool.is-active {
+  background: var(--selected);
+  color: var(--accent-ink);
+}
+
+.shell-tool-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+
+.shell-tool-name {
+  overflow-wrap: break-word;
+  max-width: 100%;
+}
+
+/* Settings panel (§4, §5) */
+.shell-panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  width: var(--panel);
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+
+.shell-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-12) var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-panel-title {
+  margin: 0;
+  font-size: var(--size-16);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.shell-panel-close {
+  width: var(--height-small);
+  height: var(--height-small);
+  min-width: var(--height-small);
+  min-height: var(--height-small);
+}
+
+.shell-panel-close svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.shell-panel-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-16);
+  overflow-y: auto;
+  font-size: var(--size-14);
+}
+
+.shell[data-layout='wide'] .shell-panel-body {
+  font-size: var(--size-13);
+}
+
+/* Picture stage (§2, §3, §8) */
+.shell-stage {
+  grid-area: stage;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.shell-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* 8 px transparency checks (--check-a, --check-b), 1rem tile = two 0.5rem squares */
+.shell-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  background-color: var(--check-a);
+  background-image: conic-gradient(
+    var(--check-b) 90deg,
+    var(--check-a) 90deg 180deg,
+    var(--check-b) 180deg 270deg,
+    var(--check-a) 270deg
+  );
+  background-size: 1rem 1rem;
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+/* Start card (§8) */
+.shell-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-16);
+  width: min(var(--dialog), calc(100% - var(--space-32)));
+  padding: var(--space-48) var(--space-32);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+
+.shell[data-dragging='true'] .shell-start {
+  border-color: var(--accent-ink);
+  background: var(--selected);
+}
+
+.shell[data-dragging='true'] .shell-stage::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-8);
+  border: 1px solid var(--accent-ink);
+  border-radius: var(--radius-panel);
+  pointer-events: none;
+}
+
+.shell-start-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.shell-start-icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.shell-start-title {
+  margin: 0;
+  font-size: var(--size-24);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.shell-open-button {
+  min-height: var(--height-main);
+  padding: 0 var(--space-24);
+  font-size: var(--size-14);
+}
+
+.shell-start-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--size-14);
+}
+
+.shell-start-privacy {
+  margin: var(--space-8) 0 0;
+  color: var(--muted);
+  font-size: var(--size-12);
+}
+
+.shell-start-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  margin: 0;
+  color: var(--wrong);
+  font-size: var(--size-14);
+}
+
+.shell-start-error svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* Error banner when a picture is open (§8) */
+.shell-error {
+  position: absolute;
+  top: var(--space-16);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  max-width: min(var(--dialog), calc(100% - var(--space-32)));
+  padding: var(--space-8) var(--space-12);
+  background: var(--page);
+  color: var(--wrong);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: var(--size-14);
+}
+
+.shell-error svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.shell-error-dismiss {
+  width: var(--height-small);
+  height: var(--height-small);
+  min-width: var(--height-small);
+  min-height: var(--height-small);
+  color: var(--muted);
+}
+
+/* Busy line (aria-live="polite") */
+.shell-busy {
+  position: absolute;
+  bottom: var(--space-16);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: min(var(--dialog), calc(100% - var(--space-32)));
+  padding: var(--space-8) var(--space-16);
+  background: var(--page);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: var(--size-14);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.shell-busy[data-busy='false'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  box-shadow: none;
+  white-space: nowrap;
+}
+
+/* Under 900 px: settings under the picture, tools in a bottom row, 44 px targets (§6) */
+.shell[data-layout='narrow'] .shell-topbar {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-4);
+  padding: 0 max(var(--space-8), env(safe-area-inset-right)) 0
+    max(var(--space-8), env(safe-area-inset-left));
+}
+
+.shell[data-layout='narrow'] .shell-brand {
+  gap: var(--space-8);
+}
+
+.shell[data-layout='narrow'] .shell-app-name {
+  font-size: var(--size-14);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell[data-layout='narrow'] .shell-file-name {
+  display: none;
+}
+
+.shell[data-layout='narrow'] .button,
+.shell[data-layout='narrow'] .button-icon,
+.shell[data-layout='narrow'] .shell-menu-item,
+.shell[data-layout='narrow'] .shell-panel-close {
+  min-height: var(--touch);
+}
+
+.shell[data-layout='narrow'] .button-icon,
+.shell[data-layout='narrow'] .shell-panel-close {
+  width: var(--touch);
+  height: var(--touch);
+  min-width: var(--touch);
+}
+
+.shell[data-layout='narrow'] .shell-download {
+  padding: 0 var(--space-12);
+}
+
+.shell[data-layout='narrow'] .shell-download svg {
+  display: none;
+}
+
+.shell[data-layout='narrow'] .shell-workspace {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'stage'
+    'panel'
+    'rail';
+}
+
+.shell[data-layout='narrow'] .shell-panel {
+  width: 100%;
+  max-height: 33dvh;
+  border-right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.shell[data-layout='narrow'] .shell-panel-body input,
+.shell[data-layout='narrow'] .shell-panel-body select,
+.shell[data-layout='narrow'] .shell-panel-body textarea {
+  font-size: var(--size-16);
+}
+
+.shell[data-layout='narrow'] .shell-rail {
+  flex-direction: row;
+  align-items: stretch;
+  width: 100%;
+  padding: var(--space-4) max(var(--space-8), env(safe-area-inset-right))
+    calc(var(--space-4) + env(safe-area-inset-bottom))
+    max(var(--space-8), env(safe-area-inset-left));
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.shell[data-layout='narrow'] .shell-rail-group {
+  flex-direction: row;
+  gap: var(--space-4);
+}
+
+.shell[data-layout='narrow'] .shell-rail-group + .shell-rail-group {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+  margin-left: var(--space-8);
+  padding-left: var(--space-8);
+  border-left: 1px solid var(--line);
+}
+
+.shell[data-layout='narrow'] .shell-tool {
+  flex-shrink: 0;
+  width: auto;
+  min-width: var(--rail);
+  min-height: var(--touch);
+  padding: var(--space-4) var(--space-8);
+}
+
+.shell[data-layout='narrow'] .shell-tool-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.shell[data-layout='narrow'] .shell-start {
+  padding: var(--space-32) var(--space-24);
+}
+
+/* Sideways phone (under 500 px high): tools and settings beside the picture (§6) */
+.shell[data-layout='sideways-phone'] .shell-topbar {
+  height: var(--touch);
+  gap: var(--space-8);
+  padding: 0 max(var(--space-12), env(safe-area-inset-right)) 0
+    max(var(--space-12), env(safe-area-inset-left));
+}
+
+.shell[data-layout='sideways-phone'] .shell-file-name {
+  display: none;
+}
+
+.shell[data-layout='sideways-phone'] .button,
+.shell[data-layout='sideways-phone'] .button-icon,
+.shell[data-layout='sideways-phone'] .shell-menu-item,
+.shell[data-layout='sideways-phone'] .shell-panel-close {
+  min-height: var(--touch);
+}
+
+.shell[data-layout='sideways-phone'] .button-icon,
+.shell[data-layout='sideways-phone'] .shell-panel-close {
+  width: var(--touch);
+  height: var(--touch);
+  min-width: var(--touch);
+}
+
+.shell[data-layout='sideways-phone'] .shell-workspace {
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'rail panel stage';
+}
+
+.shell[data-layout='sideways-phone'] .shell-rail {
+  width: var(--rail);
+  padding-left: max(var(--space-4), env(safe-area-inset-left));
+}
+
+.shell[data-layout='sideways-phone'] .shell-panel {
+  width: min(var(--panel), 40vw);
+}
+
+.shell[data-layout='sideways-phone'] .shell-panel-body input,
+.shell[data-layout='sideways-phone'] .shell-panel-body select,
+.shell[data-layout='sideways-phone'] .shell-panel-body textarea {
+  font-size: var(--size-16);
+}
+
+.shell[data-layout='sideways-phone'] .shell-start {
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-24);
+}
+
+.shell[data-layout='sideways-phone'] .shell-start-title {
+  font-size: var(--size-20);
+}
