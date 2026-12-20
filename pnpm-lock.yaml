@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@hubnx/picture-models':
+        specifier: workspace:*
+        version: link:packages/picture-models
       lucide:
         specifier: ^1.94.0
         version: 1.94.0

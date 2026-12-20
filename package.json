@@ -27,6 +27,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@hubnx/picture-models": "workspace:*",
     "lucide": "^1.94.0"
   }
 }
