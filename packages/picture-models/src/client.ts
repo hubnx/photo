@@ -1,0 +1,421 @@
+// Main-thread client for the picture-models Web Worker.
+// Transfers cloned ImageBitmaps so callers keep ownership of their own bitmaps, remembers WebGPU→WASM fallback
+// in localStorage, forwards progress and AbortSignal cancellation, and terminates the worker when no job remains.
+
+import { readPreferredBackend, rememberWasmFallback } from './backend';
+import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
+import { UPSCALE_TILE_SIDE } from './tiling';
+import {
+  isAbortError,
+  isOutOfMemoryError,
+  PictureModelsError,
+  type Job,
+  type JobOptions,
+  type Mask,
+  type Point,
+  type Progress,
+  type Selection,
+} from './types';
+
+interface PendingRequest {
+  resolve: (payload: WorkerResultPayload) => void;
+  reject: (error: PictureModelsError) => void;
+  onProgress?: (progress: Progress) => void;
+  cleanupAbort?: () => void;
+}
+
+let worker: Worker | null = null;
+let workerGeneration = 0;
+let nextRequestId = 1;
+const pending = new Map<number, PendingRequest>();
+
+function terminateWorker(): void {
+  if (!worker) return;
+  worker.terminate();
+  worker = null;
+}
+
+function rejectAllPending(error: PictureModelsError): void {
+  for (const [id, entry] of pending) {
+    pending.delete(id);
+    entry.cleanupAbort?.();
+    entry.reject(error);
+  }
+}
+
+function ensureWorker(): Worker {
+  if (worker) return worker;
+
+  let created: Worker;
+  try {
+    created = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  } catch (error) {
+    throw new PictureModelsError(
+      isOutOfMemoryError(error) ? 'out-of-memory' : 'download-failed',
+      `picture-models.worker-start-failed: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+
+  created.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
+    const message = event.data;
+
+    if (message.type === 'backend-fallback') {
+      rememberWasmFallback();
+      return;
+    }
+
+    const entry = pending.get(message.requestId);
+    if (!entry) return;
+
+    if (message.type === 'progress') {
+      entry.onProgress?.(message.progress);
+      return;
+    }
+
+    pending.delete(message.requestId);
+    entry.cleanupAbort?.();
+
+    if (message.type === 'error') {
+      entry.reject(new PictureModelsError(message.code, message.message));
+      return;
+    }
+
+    entry.resolve(message.payload);
+  });
+
+  created.addEventListener('error', (event: ErrorEvent) => {
+    const detail = event.message || 'worker crashed unexpectedly';
+    console.error('picture-models.worker-error', { detail });
+    const code = isOutOfMemoryError(detail) ? 'out-of-memory' : 'download-failed';
+    terminateWorker();
+    rejectAllPending(new PictureModelsError(code, `picture-models.worker-error: ${detail}`, { cause: event }));
+  });
+
+  created.addEventListener('messageerror', () => {
+    console.error('picture-models.worker-message-error');
+    terminateWorker();
+    rejectAllPending(
+      new PictureModelsError('out-of-memory', 'picture-models.worker-message-error: failed to decode worker message'),
+    );
+  });
+
+  workerGeneration += 1;
+  worker = created;
+  return created;
+}
+
+function checkSignalNotAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled');
+  }
+}
+
+async function cloneBitmapForTransfer(picture: ImageBitmap, signal?: AbortSignal): Promise<ImageBitmap> {
+  checkSignalNotAborted(signal);
+  let copy: ImageBitmap;
+  try {
+    copy = await createImageBitmap(picture);
+  } catch (error) {
+    if (signal?.aborted || isAbortError(error)) {
+      throw new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled', { cause: error });
+    }
+    throw new PictureModelsError(
+      'out-of-memory',
+      `picture-models.bitmap-clone-failed: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  if (signal?.aborted) {
+    copy.close();
+    throw new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled');
+  }
+  return copy;
+}
+
+function closeTransferredBitmaps(transfer: readonly Transferable[]): void {
+  if (typeof ImageBitmap === 'undefined') return;
+  for (const item of transfer) {
+    if (item instanceof ImageBitmap) item.close();
+  }
+}
+
+function sendRequest(
+  buildRequest: (requestId: number) => { request: WorkerRequest; transfer?: Transferable[] },
+  options?: Pick<JobOptions, 'onProgress' | 'signal'>,
+): Promise<WorkerResultPayload> {
+  checkSignalNotAborted(options?.signal);
+
+  let activeWorker: Worker;
+  try {
+    activeWorker = ensureWorker();
+  } catch (error) {
+    closeTransferredBitmaps(buildRequest(0).transfer ?? []);
+    throw error;
+  }
+  const requestId = nextRequestId++;
+  const { request, transfer = [] } = buildRequest(requestId);
+
+  return new Promise<WorkerResultPayload>((resolve, reject) => {
+    const entry: PendingRequest = {
+      resolve,
+      reject,
+      onProgress: options?.onProgress,
+    };
+
+    if (options?.signal) {
+      const onAbort = () => {
+        if (!pending.has(requestId)) return;
+        pending.delete(requestId);
+        activeWorker.postMessage({ type: 'cancel', requestId } satisfies WorkerRequest);
+        reject(new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled'));
+      };
+      options.signal.addEventListener('abort', onAbort, { once: true });
+      entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort);
+    }
+
+    pending.set(requestId, entry);
+    try {
+      activeWorker.postMessage(request, transfer);
+    } catch (error) {
+      pending.delete(requestId);
+      entry.cleanupAbort?.();
+      closeTransferredBitmaps(transfer);
+      reject(
+        new PictureModelsError(
+          isOutOfMemoryError(error) ? 'out-of-memory' : 'download-failed',
+          `picture-models.post-failed: ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        ),
+      );
+    }
+  });
+}
+
+export async function removeBackground(
+  picture: ImageBitmap,
+  options?: JobOptions,
+): Promise<{ cutout: ImageBitmap; mask: Mask; png?: Blob }> {
+  checkSignalNotAborted(options?.signal);
+  if (picture.width < 1 || picture.height < 1) {
+    throw new PictureModelsError('picture-too-small', 'picture-models.remove-background: picture is empty');
+  }
+
+  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
+  const backend = readPreferredBackend();
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: {
+        type: 'remove-background',
+        requestId,
+        picture: bitmapCopy,
+        backend,
+        encode: options?.encode,
+      },
+      transfer: [bitmapCopy],
+    }),
+    options,
+  );
+
+  if (payload.kind !== 'remove-background') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected remove-background response');
+  }
+  return payload.png
+    ? { cutout: payload.cutout, mask: payload.mask, png: payload.png }
+    : { cutout: payload.cutout, mask: payload.mask };
+}
+
+export async function prepareSelection(picture: ImageBitmap, options?: JobOptions): Promise<Selection> {
+  checkSignalNotAborted(options?.signal);
+  if (picture.width < 1 || picture.height < 1) {
+    throw new PictureModelsError('picture-too-small', 'picture-models.select: picture is empty');
+  }
+
+  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
+  const backend = readPreferredBackend();
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: {
+        type: 'prepare-selection',
+        requestId,
+        picture: bitmapCopy,
+        backend,
+        encode: options?.encode,
+      },
+      transfer: [bitmapCopy],
+    }),
+    options,
+  );
+
+  if (payload.kind !== 'prepare-selection') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected prepare-selection response');
+  }
+
+  const { encodingId } = payload;
+  const handleGeneration = workerGeneration;
+  let closed = false;
+  const isStale = () => closed || !worker || handleGeneration !== workerGeneration;
+
+  return {
+    async select(points: { include: Point[]; exclude?: Point[] }): Promise<{ mask: Mask; confidence: number; png?: Blob }> {
+      if (isStale()) {
+        throw new PictureModelsError('cancelled', 'picture-models.select: selection has already been closed');
+      }
+      if (points.include.length === 0 && (points.exclude?.length ?? 0) === 0) {
+        throw new PictureModelsError('empty-mask', 'picture-models.select: at least one point is required');
+      }
+
+      const selectBackend = readPreferredBackend();
+      const result = await sendRequest((requestId) => ({
+        request: {
+          type: 'select',
+          requestId,
+          encodingId,
+          include: points.include.map((point) => ({ x: point.x, y: point.y })),
+          exclude: points.exclude?.map((point) => ({ x: point.x, y: point.y })),
+          backend: selectBackend,
+        },
+      }));
+
+      if (result.kind !== 'select') {
+        throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected select response');
+      }
+      return result.png
+        ? { mask: result.mask, confidence: result.confidence, png: result.png }
+        : { mask: result.mask, confidence: result.confidence };
+    },
+    close(): void {
+      if (isStale()) {
+        closed = true;
+        return;
+      }
+      closed = true;
+      worker?.postMessage({ type: 'close-selection', encodingId } satisfies WorkerRequest);
+    },
+  };
+}
+
+export async function removeObject(
+  picture: ImageBitmap,
+  brushed: Mask,
+  options?: JobOptions,
+): Promise<{ filled: ImageBitmap; png?: Blob }> {
+  checkSignalNotAborted(options?.signal);
+  if (picture.width < 1 || picture.height < 1) {
+    throw new PictureModelsError('picture-too-small', 'picture-models.remove-object: picture is empty');
+  }
+  if (brushed.width < 1 || brushed.height < 1 || brushed.values.length !== brushed.width * brushed.height) {
+    throw new PictureModelsError('empty-mask', 'picture-models.remove-object: brushed mask is invalid');
+  }
+
+  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
+  let maskCopy: Uint8ClampedArray;
+  try {
+    maskCopy = new Uint8ClampedArray(brushed.values);
+  } catch (error) {
+    bitmapCopy.close();
+    throw new PictureModelsError(
+      'out-of-memory',
+      `picture-models.mask-copy-failed: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+  const backend = readPreferredBackend();
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: {
+        type: 'remove-object',
+        requestId,
+        picture: bitmapCopy,
+        brushed: { width: brushed.width, height: brushed.height, values: maskCopy },
+        backend,
+        encode: options?.encode,
+      },
+      transfer: [bitmapCopy, maskCopy.buffer],
+    }),
+    options,
+  );
+
+  if (payload.kind !== 'remove-object') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected remove-object response');
+  }
+  return payload.png ? { filled: payload.filled, png: payload.png } : { filled: payload.filled };
+}
+
+export async function upscale(
+  picture: ImageBitmap,
+  scale: { factor: 2 | 4 },
+  options?: JobOptions,
+): Promise<{ upscaled: ImageBitmap; png?: Blob }> {
+  checkSignalNotAborted(options?.signal);
+  if (picture.width < UPSCALE_TILE_SIDE || picture.height < UPSCALE_TILE_SIDE) {
+    throw new PictureModelsError(
+      'picture-too-small',
+      `picture-models.upscale: picture must be at least ${UPSCALE_TILE_SIDE}×${UPSCALE_TILE_SIDE} pixels`,
+    );
+  }
+
+  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
+  const backend = readPreferredBackend();
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: {
+        type: 'upscale',
+        requestId,
+        picture: bitmapCopy,
+        factor: scale.factor,
+        backend,
+        encode: options?.encode,
+      },
+      transfer: [bitmapCopy],
+    }),
+    options,
+  );
+
+  if (payload.kind !== 'upscale') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected upscale response');
+  }
+  return payload.png ? { upscaled: payload.upscaled, png: payload.png } : { upscaled: payload.upscaled };
+}
+
+export async function preload(jobs: Job[], options?: JobOptions): Promise<void> {
+  checkSignalNotAborted(options?.signal);
+  if (jobs.length === 0) return;
+
+  const backend = readPreferredBackend();
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: {
+        type: 'preload',
+        requestId,
+        jobs: [...jobs],
+        backend,
+      },
+    }),
+    options,
+  );
+
+  if (payload.kind !== 'preload') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected preload response');
+  }
+}
+
+export async function release(jobs?: Job[]): Promise<void> {
+  if (!worker) return;
+
+  const payload = await sendRequest((requestId) => ({
+    request: {
+      type: 'release',
+      requestId,
+      jobs: jobs ? [...jobs] : undefined,
+    },
+  }));
+
+  if (payload.kind !== 'release') {
+    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected release response');
+  }
+
+  if (payload.remainingCount === 0 && pending.size === 0) {
+    terminateWorker();
+  }
+}
