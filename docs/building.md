@@ -11,10 +11,10 @@ hubnx Photo is a free photo editor in the browser. Each common job takes one ste
 - **Dependencies** from npm's registry only (the build machine reaches nothing else), each named with its reason in your last message. Licences MIT, BSD, ISC, Apache-2.0 or MPL-2.0. Never: IMG.LY's background removal, BRIA's RMBG models, FLUX dev or klein 9B, GIMP or Krita code, `psd.js` (unlicensed). PSD uses `ag-psd` (MIT).
 - **Size**: about 300 changed lines or fewer for a part, tests included (a fix round about 150). No parser written by hand when a library or the browser has one; no defences against inputs the browser or the OS never gives; no options the brief doesn't ask for. If it can't fit, build the smallest useful slice and say what's left. (The first parts came back at 1,500–3,300 lines.)
 - **Tests**: a unit test (`*.test.ts` beside the module) wherever a bug would be silent: sizes, names, maths, history steps. Code that needs a real canvas or GPU keeps its logic in plain functions that a test can reach.
-- **`vite.config.ts`'s `test.setupFiles` keeps `tests/helpers/orphan-watchdog.ts` first**: a test worker whose vitest died ends itself instead of holding the computer at full load.
+- **`vitest.config.ts`'s `test.setupFiles` keeps `tests/helpers/orphan-watchdog.ts` first**: a test worker whose vitest died ends itself instead of holding the computer at full load.
 - **`vi.waitFor` on anything slower than a tick passes `{ timeout: 10_000 }`**: its 1 s default fails when tests run at background priority on a busy computer (each test itself has 20 s).
-- **`vite.config.ts`'s test block keeps `testTimeout` and `hookTimeout` at 20 s**: tests and their before and after steps run at background priority on a busy computer.
-- **`vite.config.ts`'s test block keeps `maxWorkers: 6`**: one worker per core starves them all when the computer is busy, and tests then fail at random.
+- **`vitest.config.ts`'s test block keeps `testTimeout` and `hookTimeout` at 20 s**: tests and their before and after steps run at background priority on a busy computer.
+- **`vitest.config.ts`'s test block keeps `maxWorkers: 6`**: one worker per core starves them all when the computer is busy, and tests then fail at random.
 - **Run before you commit**: `pnpm compile`, `pnpm lint`, `pnpm test`. All must pass. Never weaken or delete a test to pass.
 - **Commit once** (a fix round: one more commit), the first line starting with your part's id (`p03-shell: …`), the message saying what changed and why.
 - **Out of scope unless your row says so**: hosting, keys, sign-in, money, the daily counts, the feedback form, anything another part's row names.

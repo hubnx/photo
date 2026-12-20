@@ -1,22 +1,26 @@
-import { configDefaults, defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
+import { licensesPage } from '@hubnx/web-parts/licenses';
+import { modelLicences } from '@hubnx/picture-models';
 import { isolation } from './src/isolation.ts';
 import { offline } from './precache.ts';
+import { AT_SOURCE_NOTICES, buildInputs, modelExtras, SITE_URL, sitePagesPlugin } from './src/site/pages.ts';
+
+const rootDir = fileURLToPath(new URL('.', import.meta.url));
+const licenses = licensesPage({
+  siteUrl: SITE_URL,
+  extras: modelExtras(modelLicences()),
+  atSource: AT_SOURCE_NOTICES,
+});
 
 export default defineConfig({
-  plugins: [offline],
+  plugins: [sitePagesPlugin(), licenses, offline],
+  build: {
+    rollupOptions: {
+      input: buildInputs(rootDir),
+    },
+  },
   server: { headers: isolation },
   preview: { headers: isolation },
-  worker: { format: 'es' },
-  // The watchdog first: a test worker whose vitest died ends itself instead of holding the computer (tests/helpers).
-  // local/ holds review checkouts and outputs, never this repo's tests.
-  // 20 s per test: tests run at background priority, and 5 s fails when the Mac is busy (meet, 12-20).
-  // Six workers: one per core (31) starves them at high load (design, 12-20).
-  test: {
-    setupFiles: ['./tests/helpers/orphan-watchdog.ts'],
-    exclude: [...configDefaults.exclude, 'local/**'],
-    testTimeout: 20_000,
-    // Before and after steps keep vitest's 10 s otherwise (agent, 12-20).
-    hookTimeout: 20_000,
-    maxWorkers: 6,
-  },
+  worker: { format: 'es', plugins: () => [licenses] },
 });

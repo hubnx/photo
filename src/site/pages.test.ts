@@ -1,0 +1,77 @@
+import { existsSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { modelLicences } from '@hubnx/picture-models';
+import viteConfig from '../../vite.config.ts';
+import tokensCss from '../styles/tokens.css?raw';
+import pageCss from './page.css?raw';
+import { buildSitemap, FOOTER_LINKS, modelExtras, renderFooter, SITE_PAGES, SITE_URL } from './pages';
+
+describe('sitemap writer', () => {
+  it('writes absolute URLs on https://photo.hubnx.com for / and all four site pages', () => {
+    const xml = buildSitemap();
+    expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
+    expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
+    const locs = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), (m) => m[1]);
+    expect(locs).toEqual([
+      `${SITE_URL}/`,
+      `${SITE_URL}/about/`,
+      `${SITE_URL}/licenses/`,
+      `${SITE_URL}/privacy/`,
+      `${SITE_URL}/terms/`,
+    ]);
+  });
+});
+
+describe('footer links', () => {
+  it('links all four site pages plus mailto:photo@hubnx.com', () => {
+    expect(FOOTER_LINKS.map((link) => link.href)).toEqual([
+      '/about/',
+      '/licenses/',
+      '/privacy/',
+      '/terms/',
+      'mailto:photo@hubnx.com',
+    ]);
+    const html = renderFooter('/privacy/');
+    for (const link of FOOTER_LINKS) {
+      expect(html).toContain(`href="${link.href}"`);
+    }
+    expect(html).toContain('href="/privacy/" aria-current="page"');
+  });
+});
+
+describe('Vite multi-page build inputs', () => {
+  it('includes index.html and all four site pages in build.rollupOptions.input', () => {
+    const input = viteConfig.build?.rollupOptions?.input as Record<string, string> | undefined;
+    expect(input).toBeDefined();
+    const values = Object.values(input ?? {});
+    for (const file of ['index.html', ...SITE_PAGES.map((p) => p.html)]) {
+      const match = values.find((entry) => entry.replace(/\\/g, '/').endsWith(`/${file}`));
+      expect(match, `missing input for ${file}`).toBeDefined();
+      expect(existsSync(match!)).toBe(true);
+    }
+  });
+});
+
+describe('model licence extras and page.css token hygiene', () => {
+  it('maps modelLicences() and handles an empty list', () => {
+    expect(modelExtras([])).toEqual([]);
+    const mapped = modelExtras(modelLicences());
+    expect(mapped.length).toBe(modelLicences().length);
+    for (const extra of mapped) {
+      expect(extra.name).toBeTruthy();
+      expect(extra.license).toBeTruthy();
+      expect(extra.text).toBeTruthy();
+    }
+  });
+
+  it('uses only tokens from tokens.css, no raw colors, and no pixel sizes beyond 1px', () => {
+    const clean = pageCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const defined = new Set(Array.from(tokensCss.matchAll(/(--[a-z0-9-]+)\s*:/gi), (m) => m[1]));
+    const referenced = Array.from(clean.matchAll(/var\(\s*(--[a-z0-9-]+)/gi), (m) => m[1]);
+    expect(referenced.filter((name) => !defined.has(name))).toEqual([]);
+    expect(clean).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+    expect(clean).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab)\s*\(/i);
+    const pixels = Array.from(clean.matchAll(/-?\d+(?:\.\d+)?px\b/gi), (m) => m[0]);
+    expect(pixels.filter((value) => value !== '1px' && value !== '-1px')).toEqual([]);
+  });
+});

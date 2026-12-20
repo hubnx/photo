@@ -49,6 +49,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const path = url.pathname === '/' ? '/index.html' : url.pathname;
+  // A page's address ends in / (/, /about/); its file is that folder's index.html.
+  const path = url.pathname.endsWith('/') ? `${url.pathname}index.html` : url.pathname;
   if (paths.has(path)) event.respondWith(serve(path, request));
 });

@@ -1,0 +1,91 @@
+import { resolve } from 'node:path';
+import type { Plugin } from 'vite';
+import { openOutboundLinksInNewTab } from '@hubnx/web-parts/external-links';
+import type { ExtraNotice, NoticesAtSource } from '@hubnx/web-parts/licenses';
+import { moreFromHubNexus } from '@hubnx/web-parts/more-from-hub-nexus';
+import type { ModelLicence } from '@hubnx/picture-models';
+
+export const SITE_URL = 'https://photo.hubnx.com';
+export const CONTACT_EMAIL = 'photo@hubnx.com';
+
+export const SITE_PAGES = [
+  { key: 'about', path: '/about/', label: 'About', html: 'about/index.html' },
+  { key: 'licenses', path: '/licenses/', label: 'Licenses', html: 'licenses/index.html' },
+  { key: 'privacy', path: '/privacy/', label: 'Privacy', html: 'privacy/index.html' },
+  { key: 'terms', path: '/terms/', label: 'Terms', html: 'terms/index.html' },
+] as const;
+
+export const FOOTER_LINKS = [
+  ...SITE_PAGES.map(({ path, label }) => ({ href: path, label })),
+  { href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_EMAIL },
+] as const;
+
+export function buildInputs(rootDir: string): Record<string, string> {
+  return Object.fromEntries([
+    ['main', resolve(rootDir, 'index.html')],
+    ...SITE_PAGES.map((page) => [page.key, resolve(rootDir, page.html)]),
+  ]);
+}
+
+export function renderHeader(): string {
+  return '<header class="site-header"><div class="site-wrap"><a class="site-brand" href="/">hubnx Photo</a></div></header>';
+}
+
+export function renderFooter(currentPath?: string): string {
+  const links = FOOTER_LINKS.map(({ href, label }) =>
+    `<a href="${href}"${currentPath && href === currentPath ? ' aria-current="page"' : ''}>${label}</a>`,
+  ).join('');
+  return `<footer class="site-footer"><div class="site-wrap"><nav aria-label="Site">${links}</nav></div></footer>`;
+}
+
+export function buildSitemap(siteUrl = SITE_URL, paths: readonly string[] = ['/', ...SITE_PAGES.map((p) => p.path)]): string {
+  const urls = paths.map((path) => `  <url><loc>${new URL(path, siteUrl).href}</loc></url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+export function modelExtras(licences: readonly ModelLicence[]): ExtraNotice[] {
+  return licences.map(({ model, licence, source, text }) => ({ name: model, license: licence, source, text }));
+}
+
+// Worker-bundled packages whose npm tarballs omit a LICENSE file (verified in each package.json and repository).
+const ONNXRUNTIME_MIT = [
+  'MIT License (https://github.com/microsoft/onnxruntime/blob/main/LICENSE; package.json declares "MIT" and source headers state "Copyright (c) Microsoft Corporation. All rights reserved. Licensed under the MIT License.")',
+  'Copyright (c) Microsoft Corporation.',
+  'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+  'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.',
+  'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+].join('\n\n');
+
+const GUID_TYPESCRIPT_ISC = [
+  'ISC License (package.json: "license": "ISC", "author": "nicolas", https://github.com/NicolasDeveloper/guid-typescript)',
+  'Copyright (c) nicolas',
+  'Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted, provided that the above copyright notice and this permission notice appear in all copies.',
+  'THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+].join('\n\n');
+
+export const AT_SOURCE_NOTICES: NoticesAtSource = {
+  'onnxruntime-web': ONNXRUNTIME_MIT,
+  'onnxruntime-common': ONNXRUNTIME_MIT,
+  'guid-typescript': GUID_TYPESCRIPT_ISC,
+};
+
+export function sitePagesPlugin(): Plugin {
+  const moreCards = moreFromHubNexus({ self: 'photo' });
+  return {
+    name: 'photo-site-pages',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        const current = ctx.path.replace(/index\.html$/, '');
+        const filled = html
+          .replace('<!--site-header-->', () => renderHeader())
+          .replace('<!--site-footer-->', () => renderFooter(current))
+          .replace('<!--more-from-hub-nexus-->', () => moreCards);
+        return openOutboundLinksInNewTab(filled, SITE_URL);
+      },
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemap() });
+    },
+  };
+}
