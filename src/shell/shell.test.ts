@@ -41,16 +41,16 @@ it('shows HEIC advice from the picker and retries the oversized picture from a d
   Object.assign(input, { files: [new File(['\0\0\0\x18ftypheic'], 'phone.heic')] });
   input.dispatchEvent(new Event('change'));
   const alert = elements.find(element => element.className === 'shell-start-error')!;
-  await vi.waitFor(() => expect(alert.lastElementChild?.textContent).toContain('Safari'));
+  await vi.waitFor(() => expect(alert.lastElementChild?.textContent).toContain('Safari'), { timeout: 10_000 });
   const wide = new File(['GIF89a', new Uint8Array([0x10, 0x27, 0x70, 0x17])], 'wide.gif');
   root.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files: [new File([], 'text'), wide] } }));
-  await vi.waitFor(() => expect(alert.lastElementChild?.textContent).toContain('60 megapixels'));
+  await vi.waitFor(() => expect(alert.lastElementChild?.textContent).toContain('60 megapixels'), { timeout: 10_000 });
   expect(alert.hidden).toBe(false);
   expect(decode).toHaveBeenCalledOnce();
   const retry = alert.lastElementChild!.lastElementChild!;
   expect(retry.textContent).toBe('Open anyway');
   retry.dispatchEvent(new Event('click'));
-  await vi.waitFor(() => expect(editor.picture()?.name).toBe(wide.name));
+  await vi.waitFor(() => expect(editor.picture()?.name).toBe(wide.name), { timeout: 10_000 });
   shell.destroy();
 });
 

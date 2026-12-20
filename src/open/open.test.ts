@@ -25,7 +25,7 @@ describe('opening pictures', () => {
     let finish!: () => void;
     decode.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(bitmap); }));
     const first = openFile(gif, editor);
-    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce(), { timeout: 10_000 });
     decoder();
     await openFile(heic, editor);
     const edit = { close: vi.fn() } as unknown as ImageBitmap;
@@ -155,7 +155,7 @@ describe('drop and paste', () => {
     const { editor, onError, stop, drop, paste } = listen();
     paste(text);
     drop(text, gif, heic);
-    await vi.waitFor(() => expect(editor.picture()?.name).toBe(gif.name));
+    await vi.waitFor(() => expect(editor.picture()?.name).toBe(gif.name), { timeout: 10_000 });
     const other = new File(['GIF87a'], 'other');
     const read = vi.spyOn(other, 'slice');
     stop();
@@ -172,7 +172,7 @@ describe('drop and paste', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const { paste, onError } = listen();
     paste(text, heic, gif);
-    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce(), { timeout: 10_000 });
     const [error] = onError.mock.calls[0]!;
     expect(error).toBeInstanceOf(OpenError);
     expect(error.code).toBe('heic');

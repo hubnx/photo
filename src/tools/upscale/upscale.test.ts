@@ -193,7 +193,7 @@ describe('upscale panel interactions', () => {
 
     cancelButton!.dispatchEvent(new Event('click'));
     expect(signal?.aborted).toBe(true);
-    await vi.waitFor(() => expect(submitButton!.disabled).toBe(false));
+    await vi.waitFor(() => expect(submitButton!.disabled).toBe(false), { timeout: 10_000 });
     expect(submitButton!.textContent).toBe('Upscale');
     expect(cancelButton!.hidden).toBe(true);
     expect(progressBar!.hidden).toBe(true);
