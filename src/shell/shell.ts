@@ -4,7 +4,7 @@ import { attachDropAndPaste, openFile } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, matchShortcut } from './keyboard';
-import { pickLayout, type ShellLayout } from './layout';
+import { pickLayout, startScreen, type ShellLayout } from './layout';
 import {
   applySettings,
   loadSettings,
@@ -37,12 +37,17 @@ export interface ShellHandle {
 
 const COMPACT_STAGE_MARGIN = 12;
 
-function hasWaitingToolAction(panelBody: HTMLElement): boolean {
+export function hasWaitingToolAction(panelBody: HTMLElement): boolean {
   const candidates = panelBody.querySelectorAll<HTMLButtonElement>(
     'button.button-main, button[data-primary]:not([data-primary="false"])',
   );
   for (const button of candidates) {
-    if (!button.disabled && !button.hidden) return true;
+    // :disabled includes buttons disabled by their fieldset.
+    if (button.matches(':disabled') || button.closest('[hidden]')) continue;
+    const visible = button.checkVisibility
+      ? button.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })
+      : button.getClientRects().length > 0;
+    if (visible) return true;
   }
   return false;
 }
@@ -332,12 +337,11 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const startTitle = document.createElement('h1');
   startTitle.id = 'shell-start-title';
   startTitle.className = 'shell-start-title';
-  startTitle.textContent = 'Drop a picture here';
 
   const openButton = document.createElement('button');
   openButton.type = 'button';
   openButton.className = 'button button-main shell-open-button';
-  openButton.textContent = 'Open a picture';
+  openButton.append(createIcon('plus', { size: 16 }), 'Open a picture');
 
   const startHint = document.createElement('p');
   startHint.className = 'shell-start-hint';
@@ -387,12 +391,21 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   busyLine.setAttribute('aria-live', 'polite');
   busyLine.dataset.busy = 'false';
 
-  stage.append(startCard, viewport, errorBanner, busyLine);
+  stage.append(startCard, errorBanner, viewport, busyLine);
   workspace.append(rail, panel, stage);
   root.append(topbar, workspace, fileInput);
   container.replaceChildren(root);
 
   // --- State helpers ---
+  const finePointer = window.matchMedia('(pointer: fine)');
+  function syncStartScreen(): void {
+    const { floating, title } = startScreen({ width: window.innerWidth, finePointer: finePointer.matches });
+    startTitle.textContent = title;
+    startHint.hidden = floating;
+    if (floating && openButton.parentElement !== stage) startCard.after(openButton);
+    if (!floating && openButton.parentElement !== startCard) startHint.before(openButton);
+  }
+
   function syncSettingsMenu(): void {
     for (const [value, button] of themeButtons) {
       button.setAttribute('aria-checked', String(settings.theme === value));
@@ -471,6 +484,10 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   function syncEditorState(): void {
     const picture = editor.picture();
+    openButton.hidden = picture !== null;
+    const busy = editor.busy();
+    busyLine.textContent = busy ?? '';
+    busyLine.dataset.busy = busy ? 'true' : 'false';
 
     if (picture) {
       clearError();
@@ -497,10 +514,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     redoButton.disabled = redoStep === null;
     redoButton.title = redoText;
     redoButton.setAttribute('aria-label', redoText);
-
-    const busy = editor.busy();
-    busyLine.textContent = busy ?? '';
-    busyLine.dataset.busy = busy ? 'true' : 'false';
 
     updateDownloadButton();
   }
@@ -690,6 +703,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       currentLayout = nextLayout;
       root.dataset.layout = currentLayout;
     }
+    syncStartScreen();
+    updateDownloadButton();
     redraw();
   };
 
@@ -722,6 +737,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   document.addEventListener('pointerdown', onDocumentPointerDown);
   window.addEventListener('keydown', onWindowKeyDown);
   window.addEventListener('resize', onWindowResize);
+  finePointer.addEventListener('change', syncStartScreen);
   document.documentElement.addEventListener('dragenter', onDragEnter);
   document.documentElement.addEventListener('dragleave', onDragLeave);
   document.documentElement.addEventListener('drop', onDragFinish);
@@ -734,13 +750,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     subtree: true,
     childList: true,
     attributes: true,
-    attributeFilter: ['disabled', 'hidden', 'class', 'data-primary'],
+    attributeFilter: ['disabled', 'hidden', 'class', 'style', 'open', 'data-primary'],
   });
 
   const resizeObserver =
     typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => redraw()) : null;
   resizeObserver?.observe(viewport);
 
+  syncStartScreen();
   syncSettingsMenu();
   syncEditorState();
 
@@ -766,6 +783,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       document.removeEventListener('pointerdown', onDocumentPointerDown);
       window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('resize', onWindowResize);
+      finePointer.removeEventListener('change', syncStartScreen);
       document.documentElement.removeEventListener('dragenter', onDragEnter);
       document.documentElement.removeEventListener('dragleave', onDragLeave);
       document.documentElement.removeEventListener('drop', onDragFinish);

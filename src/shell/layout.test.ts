@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { pickLayout } from './layout';
+import { pickLayout, startScreen } from './layout';
+
+describe('start screen', () => {
+  it('floats Open below 900 px and suggests paste only without a fine pointer', () => {
+    expect(startScreen({ width: 320, finePointer: false })).toEqual({
+      floating: true, title: 'Paste a picture',
+    });
+    expect(startScreen({ width: 899, finePointer: true })).toEqual({
+      floating: true, title: 'Drop a picture here',
+    });
+    expect(startScreen({ width: 900, finePointer: false })).toEqual({
+      floating: false, title: 'Drop a picture here',
+    });
+  });
+});
 
 describe('responsive layout selection', () => {
   it('picks wide at 1280 px and wider when tall enough', () => {

@@ -1,4 +1,9 @@
-import { createElement, icons, type IconNode } from 'lucide';
+import {
+  Check, CircleAlert, Download, Eraser, Image, Plus, Redo2, Settings, Square, Undo2, X,
+  createElement, type IconNode,
+} from 'lucide';
+
+export const icons = { Check, CircleAlert, Download, Eraser, Image, Plus, Redo2, Settings, Square, Undo2, X };
 
 /** Converts a Lucide icon name (kebab-case like 'undo-2' or PascalCase like 'Undo2') to its icons key. */
 export function toLucideIconKey(name: string): string {
@@ -14,8 +19,6 @@ export function toLucideIconKey(name: string): string {
 
 /** Resolves a Lucide icon node by kebab-case or PascalCase name, or null if not found. */
 export function resolveIconNode(name: string): IconNode | null {
-  const direct = icons[name as keyof typeof icons];
-  if (direct) return direct;
   const key = toLucideIconKey(name);
   return icons[key as keyof typeof icons] ?? null;
 }

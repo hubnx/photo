@@ -96,6 +96,8 @@
 
 /* Top bar (§4, §6) */
 .shell-topbar {
+  position: relative;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -169,17 +171,12 @@
 }
 
 /* Settings menu (§5) */
-.shell-settings {
-  position: relative;
-}
-
 .shell-menu {
   position: absolute;
   top: calc(100% + var(--space-8));
-  right: 0;
+  right: var(--space-8);
   z-index: 20;
-  min-width: 12.5rem;
-  max-width: calc(100vw - var(--space-16));
+  width: min(12.5rem, 100% - var(--space-16));
   max-height: calc(100dvh - var(--top-bar) - var(--space-16));
   overflow-y: auto;
   padding: var(--space-8);
@@ -377,6 +374,7 @@
   grid-area: stage;
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -388,8 +386,16 @@
 .shell-viewport {
   position: relative;
   width: 100%;
-  height: 100%;
+  flex: 1;
+  /* Messages never take more than half the stage from the picture. */
+  min-height: 50%;
   overflow: hidden;
+}
+
+.shell-error,
+.shell-busy {
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* 8 px transparency checks (--check-a, --check-b), 1rem tile = two 0.5rem squares */
@@ -414,6 +420,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  margin-block: auto;
+  overflow-y: auto;
   gap: var(--space-16);
   width: min(var(--dialog), calc(100% - var(--space-32)));
   padding: var(--space-48) var(--space-32);
@@ -462,6 +470,21 @@
   font-size: var(--size-14);
 }
 
+.shell-start .shell-open-button svg {
+  display: none;
+}
+
+.shell-stage > .shell-open-button {
+  align-self: flex-end;
+  margin: var(--space-16) calc(var(--space-16) + env(safe-area-inset-right))
+    calc(var(--space-16) + env(safe-area-inset-bottom)) 0;
+}
+
+.shell-stage > .shell-open-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+
 .shell-start-hint {
   margin: 0;
   color: var(--muted);
@@ -492,11 +515,7 @@
 
 /* Error banner when a picture is open (§8) */
 .shell-error {
-  position: absolute;
-  top: var(--space-16);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
+  margin-top: var(--space-16);
   display: flex;
   align-items: center;
   gap: var(--space-8);
@@ -526,11 +545,7 @@
 
 /* Busy line (aria-live="polite") */
 .shell-busy {
-  position: absolute;
-  bottom: var(--space-16);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
+  margin-bottom: var(--space-16);
   max-width: min(var(--dialog), calc(100% - var(--space-32)));
   padding: var(--space-8) var(--space-16);
   background: var(--page);
@@ -699,8 +714,8 @@
 }
 
 .shell[data-layout='sideways-phone'] .shell-rail {
-  width: var(--rail);
-  padding-left: max(var(--space-4), env(safe-area-inset-left));
+  width: calc(var(--rail) + env(safe-area-inset-left));
+  padding-left: calc(var(--space-4) + env(safe-area-inset-left));
 }
 
 .shell[data-layout='sideways-phone'] .shell-panel {
