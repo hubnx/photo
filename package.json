@@ -28,6 +28,7 @@
   },
   "dependencies": {
     "@hubnx/picture-models": "workspace:*",
+    "@hubnx/web-parts": "github:hubnx/web-parts#06a2c69112dcf949fadc95d24ebaaa2ac0f8f84c",
     "lucide": "^1.94.0"
   }
 }
