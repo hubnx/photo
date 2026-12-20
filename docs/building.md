@@ -9,6 +9,7 @@ hubnx Photo is a free photo editor in the browser. Each common job takes one ste
 - **Nothing leaves the computer**: no analytics, no tracking, no network call except a model's download inside `packages/picture-models/`. The opened file is never changed.
 - **Dependencies** from npm's registry only (the build machine reaches nothing else), each named with its reason in your last message. Licences MIT, BSD, ISC, Apache-2.0 or MPL-2.0. Never: IMG.LY's background removal, BRIA's RMBG models, FLUX dev or klein 9B, GIMP or Krita code, `psd.js` (unlicensed). PSD uses `ag-psd` (MIT).
 - **Tests**: a unit test (`*.test.ts` beside the module) wherever a bug would be silent: sizes, names, maths, history steps. Code that needs a real canvas or GPU keeps its logic in plain functions that a test can reach.
+- **`vite.config.ts`'s `test.setupFiles` keeps `tests/helpers/orphan-watchdog.ts` first**: a test worker whose vitest died ends itself instead of holding the computer at full load.
 - **Run before you commit**: `pnpm compile`, `pnpm lint`, `pnpm test`. All must pass. Never weaken or delete a test to pass.
 - **Commit once** (a fix round: one more commit), the first line starting with your part's id (`p03-shell: …`), the message saying what changed and why.
 - **Out of scope unless your row says so**: hosting, keys, sign-in, money, the daily counts, the feedback form, anything another part's row names.
