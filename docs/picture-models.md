@@ -5,7 +5,7 @@ The one package hubnx Photo and hubnx Design call for the jobs that run on a mod
 ## Decided
 
 - **One function per job.** No app touches a model, onnxruntime-web or a backend directly.
-- **It runs in its own Web Worker**, so a 5–20 s job never freezes the editor. Pictures go in and come out as `ImageBitmap`, which moves between threads without a copy.
+- **It runs in its own Web Worker**, so a 5–20 s job never freezes the editor. Pictures go in and come out as `ImageBitmap`. **The caller keeps its bitmap**: the package copies it before moving the copy to the worker, so the editor's picture stays drawable and undoable.
 - **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background, the selection for a click, and the brushed area for removing an object. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. Design keeps the original picture plus the mask, so nothing is lost (asked 2026-11-21), and Photo's edge brush edits the same mask.
 - **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start).
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). Design stores pictures and masks as files, and encoding a 12-megapixel PNG on the editor's thread would freeze it for about a second.
