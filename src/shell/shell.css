@@ -631,6 +631,15 @@
   border-top: 1px solid var(--line);
 }
 
+/* The settings get a third of the height, so the panel's frame stays tight around them. */
+.shell[data-layout='narrow'] .shell-panel-head {
+  padding-block: var(--space-4);
+}
+
+.shell[data-layout='narrow'] .shell-panel-body {
+  padding-block: var(--space-12);
+}
+
 .shell[data-layout='narrow'] .shell-panel-body input,
 .shell[data-layout='narrow'] .shell-panel-body select,
 .shell[data-layout='narrow'] .shell-panel-body textarea {

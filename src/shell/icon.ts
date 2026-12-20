@@ -1,9 +1,11 @@
 import {
-  Check, CircleAlert, Download, Eraser, Image, Plus, Redo2, Settings, Square, Undo2, X,
+  Check, CircleAlert, Download, Eraser, Image, ImageUpscale, Plus, Redo2, Settings, Square, Undo2, X,
   createElement, type IconNode,
 } from 'lucide';
 
-export const icons = { Check, CircleAlert, Download, Eraser, Image, Plus, Redo2, Settings, Square, Undo2, X };
+export const icons = {
+  Check, CircleAlert, Download, Eraser, Image, ImageUpscale, Plus, Redo2, Settings, Square, Undo2, X,
+};
 
 /** Converts a Lucide icon name (kebab-case like 'undo-2' or PascalCase like 'Undo2') to its icons key. */
 export function toLucideIconKey(name: string): string {

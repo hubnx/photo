@@ -1,5 +1,6 @@
 import type { Tool } from '../core/types';
+import { upscaleTool } from './upscale';
 import { resizeForSocial } from './resize-for-social';
 
 // Every tool, in the rail's order. A part adds its tool with one import and one line here.
-export const tools: Tool[] = [resizeForSocial];
+export const tools: Tool[] = [upscaleTool, resizeForSocial];
