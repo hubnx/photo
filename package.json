@@ -30,6 +30,7 @@
     "@hubnx/picture-models": "workspace:*",
     "@hubnx/web-parts": "github:hubnx/web-parts#2347833a704588953053a211815b6609357275b2",
     "ag-psd": "14.4.0",
+    "fflate": "^0.8.4",
     "image-size": "^2.4.0",
     "lucide": "^1.94.0"
   }

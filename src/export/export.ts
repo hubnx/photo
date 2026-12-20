@@ -19,7 +19,8 @@ export async function exportPicture(bitmap: ImageBitmap, options: ExportOptions)
 
 /** "beach.jpg" with "no-background" and png → "beach-no-background.png". */
 export function downloadName(opened: string, format: ExportFormat, suffix?: string): string {
-  const base = opened.replace(/\.[^.]+$/, '') || 'picture';
+  // A Linux file name can hold \ or :, which some Windows zip tools read as folders.
+  const base = opened.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|]/g, '-') || 'picture';
   const extension = format === 'jpeg' ? 'jpg' : format;
   return `${base}${suffix ? `-${suffix}` : ''}.${extension}`;
 }
