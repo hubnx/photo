@@ -12,3 +12,5 @@ if (!app) {
 }
 
 mountShell(app, { editor, tools, onDownload: () => openDownloadDialog(editor) });
+
+if (import.meta.env.PROD) void import('./register-sw');
