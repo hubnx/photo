@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  ag-psd@14.4.0: 2d5b9b7aee2d1fbd0949a1bd80e63b8e8ec080d9e898b1634f886be90e1bb9b6
+
 importers:
 
   .:
@@ -16,7 +19,7 @@ importers:
         version: https://codeload.github.com/hubnx/web-parts/tar.gz/2347833a704588953053a211815b6609357275b2
       ag-psd:
         specifier: 14.4.0
-        version: 14.4.0
+        version: 14.4.0(patch_hash=2d5b9b7aee2d1fbd0949a1bd80e63b8e8ec080d9e898b1634f886be90e1bb9b6)
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
@@ -1362,7 +1365,7 @@ snapshots:
 
   acorn@8.19.2: {}
 
-  ag-psd@14.4.0:
+  ag-psd@14.4.0(patch_hash=2d5b9b7aee2d1fbd0949a1bd80e63b8e8ec080d9e898b1634f886be90e1bb9b6):
     dependencies:
       '@types/base64-js': 1.5.0
       base64-js: 1.5.1

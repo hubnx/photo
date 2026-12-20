@@ -1,0 +1,123 @@
+import { createPopup, popupHead } from '@hubnx/web-parts/popup';
+import type { Editor } from '../core/types';
+import { defaultQuality, downloadName, exportPicture, formats, hasTransparency, type ExportFormat } from './export';
+import { sizePreview } from './preview';
+import '@hubnx/web-parts/web-parts.css';
+import './dialog.css';
+
+export function openDownloadDialog(editor: Editor) {
+  const picture = editor.picture();
+  if (!picture) return;
+  const { bitmap } = picture;
+  const transparent = hasTransparency(bitmap);
+  const titleId = 'download-title';
+  const dialog = createPopup({ className: 'download-dialog', titleId });
+  dialog.innerHTML = `<div class="popup-body">
+    ${popupHead(titleId, 'Download picture')}
+    <form>
+      <div role="radiogroup" aria-label="Format">
+        ${Object.entries(formats).map(([value, label]) =>
+          `<label><input type="radio" name="format" value="${value}">${label}</label>`).join('')}
+      </div>
+      <div role="status"></div>
+      <section hidden>
+        <label>Quality <input type="number" min="0" max="100" required></label>
+        <input type="range" aria-label="Quality">
+        <output></output>
+      </section>
+      <label>Name<input type="text" required></label>
+      <small>No location or camera details are kept</small>
+      <div role="alert"></div>
+      <button class="button button-main">Download</button>
+    </form>
+  </div>`;
+  const form = dialog.querySelector('form')!;
+  const name = form.querySelector<HTMLInputElement>('[type=text]')!;
+  const note = form.querySelector('[role=status]')!;
+  const quality = form.querySelector('section')!;
+  const slider = quality.querySelector<HTMLInputElement>('[type=range]')!;
+  const number = quality.querySelector<HTMLInputElement>('[type=number]')!;
+  const size = quality.querySelector('output')!;
+  const error = form.querySelector('[role=alert]')!;
+  let format: ExportFormat = 'png';
+  name.value = picture.name;
+  slider.value = number.value = String(defaultQuality);
+
+  function encode() {
+    return exportPicture(bitmap, format === 'psd'
+      ? { format, name: downloadName(name.value, format) }
+      : { format, quality: slider.valueAsNumber / 100 });
+  }
+  const preview = sizePreview(encode, bytes => {
+    size.value = bytes === null ? 'Size unavailable' : `File size · ${bytes.toLocaleString('en-US')} bytes`;
+  });
+
+  function updateQuality(value: string) {
+    slider.value = number.value = value;
+    size.value = 'Calculating size…';
+    preview.schedule();
+  }
+  slider.oninput = () => updateQuality(slider.value);
+  number.oninput = () => {
+    if (number.validity.valid) updateQuality(number.value);
+  };
+  quality.ondblclick = () => updateQuality(String(defaultQuality));
+  quality.onkeydown = event => {
+    if (!event.shiftKey || !event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    if (event.key === 'ArrowUp' || event.key === 'ArrowRight') slider.stepUp(10);
+    else slider.stepDown(10);
+    updateQuality(slider.value);
+  };
+
+  const choices = form.elements.namedItem('format') as RadioNodeList;
+  function selectFormat() {
+    preview.cancel();
+    format = choices.value as ExportFormat;
+    name.value = downloadName(name.value, format);
+    error.textContent = '';
+    note.textContent = transparent && format === 'png' ? 'Keeps the transparent background'
+      : transparent && format === 'jpeg' ? 'The transparent background becomes white' : '';
+    quality.hidden = number.disabled = format !== 'jpeg' && format !== 'webp';
+    if (!quality.hidden) updateQuality(slider.value);
+  }
+  choices.value = format;
+  form.querySelector('[role=radiogroup]')!.addEventListener('change', selectFormat);
+  selectFormat();
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    form.inert = true;
+    error.textContent = '';
+    try {
+      const blob = await preview.download();
+      if (!dialog.open) return;
+      const link = document.createElement('a');
+      link.download = downloadName(name.value, format);
+      link.href = URL.createObjectURL(blob);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      dialog.close();
+    } catch (cause) {
+      console.error('export.download_failed', cause);
+      error.textContent = 'Could not download this picture. Try another format.';
+      form.inert = false;
+    }
+  };
+  // A picture pasted or dropped here would replace the one being downloaded.
+  dialog.addEventListener('paste', event => event.stopPropagation());
+  dialog.addEventListener('drop', event => event.stopPropagation());
+  dialog.onkeydown = event => {
+    event.stopPropagation();
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+  };
+  const stop = editor.onChange(() => {
+    if (editor.picture()?.bitmap !== bitmap) dialog.close();
+  });
+  dialog.onclose = () => {
+    stop();
+    preview.cancel();
+    dialog.remove();
+  };
+  dialog.showModal();
+}

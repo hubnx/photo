@@ -1,0 +1,49 @@
+.popup.download-dialog {
+  width: min(var(--dialog), 100% - var(--space-24));
+  border-radius: var(--radius-panel);
+}
+.download-dialog .popup-body { padding: var(--space-16); gap: var(--space-12); }
+.download-dialog .popup-head h2 { font: 600 var(--size-20) / 1.25 var(--font); }
+.download-dialog .popup-close { width: var(--touch); height: var(--touch); border-radius: var(--radius); }
+.download-dialog form { display: grid; gap: var(--space-16); grid-template-columns: minmax(0, 1fr); }
+.download-dialog [role=radiogroup] {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: var(--space-4);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+.download-dialog [role=radiogroup] label {
+  display: grid;
+  place-items: center;
+  min-height: var(--touch);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.download-dialog [type=radio] { position: absolute; opacity: 0; }
+.download-dialog label:has([type=radio]:focus-visible) { outline: 0.125rem solid var(--accent-ink); }
+.download-dialog label:has(:checked) { background: var(--selected); color: var(--accent-ink); font-weight: 600; }
+.download-dialog input:not([type=radio]) {
+  width: 100%;
+  min-width: 0;
+  height: var(--height);
+  margin: 0;
+  accent-color: var(--accent);
+  font: inherit;
+  font-size: var(--size-16);
+  font-variant-numeric: tabular-nums;
+}
+.download-dialog :is([type=text], [type=number]) {
+  padding-inline: var(--space-8);
+  border: 0.0625rem solid var(--field-edge);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--page);
+}
+.download-dialog input[type=text] { margin-top: var(--space-4); }
+.download-dialog section label { display: grid; grid-template-columns: 1fr 5rem; align-items: center; }
+.download-dialog output { font-variant-numeric: tabular-nums; color: var(--muted); }
+.download-dialog small { font-size: var(--size-12); color: var(--muted); }
+.download-dialog [role=alert] { color: var(--wrong); }
+.download-dialog [role]:empty { display: none; }
+.download-dialog .button-main { justify-self: end; min-height: var(--height-main); }

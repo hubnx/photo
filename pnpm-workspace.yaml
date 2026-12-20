@@ -5,3 +5,7 @@ packages:
 # pnpm 12 does not stop on it.
 allowBuilds:
   protobufjs: false
+
+# Reserve row lengths for all four channels. Without this, narrow transparent PSDs are truncated.
+patchedDependencies:
+  ag-psd@14.4.0: patches/ag-psd@14.4.0.patch

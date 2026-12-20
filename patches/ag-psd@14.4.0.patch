@@ -1,0 +1,14 @@
+diff --git a/dist/psdWriter.js b/dist/psdWriter.js
+index 79270569a393e4d4df6d8a9b1d43be52bd1f0be7..de052fe8872daa375de2c6d38a84ce21054e2ba0 100644
+--- a/dist/psdWriter.js
++++ b/dist/psdWriter.js
+@@ -182 +182 @@
+-    var maxBufferSize = Math.max(getLargestLayerSize(psd.children), 4 * 2 * psd.width * psd.height + 2 * psd.height);
++    var maxBufferSize = Math.max(getLargestLayerSize(psd.children), 4 * (2 * psd.width * psd.height + 2 * psd.height));
+diff --git a/dist-es/psdWriter.js b/dist-es/psdWriter.js
+index 9e1140bef0ae1b6484b37ed66fdd7e7cea761d68..5d3f710d4fe75200b54d2431a4f1fcebede133cd 100644
+--- a/dist-es/psdWriter.js
++++ b/dist-es/psdWriter.js
+@@ -160 +160 @@
+-    var maxBufferSize = Math.max(getLargestLayerSize(psd.children), 4 * 2 * psd.width * psd.height + 2 * psd.height);
++    var maxBufferSize = Math.max(getLargestLayerSize(psd.children), 4 * (2 * psd.width * psd.height + 2 * psd.height));
