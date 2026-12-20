@@ -15,6 +15,8 @@ export default defineConfig({
     setupFiles: ['./tests/helpers/orphan-watchdog.ts'],
     exclude: [...configDefaults.exclude, 'local/**'],
     testTimeout: 20_000,
+    // Before and after steps keep vitest's 10 s otherwise (agent, 12-20).
+    hookTimeout: 20_000,
     maxWorkers: 6,
   },
 });
