@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 // Cross-origin isolation lets WASM use threads, 2.5–3.5× faster (docs/gate0.md, item 4).
 // COEP is require-corp, never credentialless: Safari supports only require-corp.
@@ -13,5 +13,6 @@ export default defineConfig({
   preview: { headers: isolation },
   worker: { format: 'es' },
   // The watchdog first: a test worker whose vitest died ends itself instead of holding the computer (tests/helpers).
-  test: { setupFiles: ['./tests/helpers/orphan-watchdog.ts'] },
+  // local/ holds review checkouts and outputs, never this repo's tests.
+  test: { setupFiles: ['./tests/helpers/orphan-watchdog.ts'], exclude: [...configDefaults.exclude, 'local/**'] },
 });
