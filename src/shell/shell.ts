@@ -1,6 +1,6 @@
 import type { Editor, Picture, Tool } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
-import { attachDropAndPaste, openFile } from '../open/open';
+import { attachDropAndPaste, openFile, openFileAnyway, type OpenError } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, matchShortcut } from './keyboard';
@@ -431,13 +431,17 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     errorBannerText.textContent = '';
   }
 
-  function showError(message: string): void {
+  function showError(message: string): HTMLElement {
     if (editor.picture()) {
       errorBannerText.textContent = message;
       errorBanner.hidden = false;
+      return errorBannerText;
     } else {
-      startError.replaceChildren(createIcon('circle-alert', { size: 16 }), document.createTextNode(message));
+      const text = document.createElement('span');
+      text.textContent = message;
+      startError.replaceChildren(createIcon('circle-alert', { size: 16 }), text);
       startError.hidden = false;
+      return text;
     }
   }
 
@@ -612,23 +616,32 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
   const onErrorDismissClick = () => clearError();
 
-  const onFileChange = async () => {
+  function showOpenError(error: OpenError, file: File) {
+    const line = showError(error.message);
+    if (error.code !== 'too-large') return;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'button button-secondary';
+    retry.textContent = 'Open anyway';
+    retry.addEventListener('click', () => openPicture(file, openFileAnyway));
+    line.append(' ', retry);
+  }
+
+  const onFileChange = () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
-    if (!file) return;
+    if (file) void openPicture(file);
+  };
+
+  async function openPicture(file: File, open = openFile) {
     clearError();
     try {
-      await openFile(file, editor);
+      await open(file, editor);
     } catch (error) {
       console.error('shell.open_failed', error);
-      showError(
-        errorMessageOf(
-          error,
-          "Photo can't open this kind of file. Try PNG, JPG, WebP, AVIF, GIF, BMP or PSD.",
-        ),
-      );
+      showOpenError(error as OpenError, file);
     }
-  };
+  }
 
   const onSettingsButtonClick = () => {
     setMenuOpen(!isMenuOpen);
@@ -742,7 +755,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   document.documentElement.addEventListener('dragleave', onDragLeave);
   document.documentElement.addEventListener('drop', onDragFinish);
 
-  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor);
+  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError);
   const stopEditor = editor.onChange(syncEditorState);
 
   const panelObserver = new MutationObserver(() => updateDownloadButton());
