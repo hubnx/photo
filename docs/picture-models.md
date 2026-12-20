@@ -1,0 +1,67 @@
+# Picture models: the interface (agreed with hubnx Design, 2026-11-30)
+
+The one package hubnx Photo and hubnx Design call for the jobs that run on a model in the browser. It lives in this repo at `packages/picture-models/` until it moves to its own repo; hubnx Design imports it. It changes only when both apps agree. It's built from the early tests of 2026-11-29 and 11-30 (the numbers in §*Gate 0* of `docs/release-1.md`).
+
+## Decided
+
+- **One function per job.** No app touches a model, onnxruntime-web or a backend directly.
+- **It runs in its own Web Worker**, so a 5–20 s job never freezes the editor. Pictures go in and come out as `ImageBitmap`, which moves between threads without a copy.
+- **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background, the selection for a click, and the brushed area for removing an object. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. Design keeps the original picture plus the mask, so nothing is lost (asked 2026-11-21), and Photo's edge brush edits the same mask.
+- **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start).
+- **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). Design stores pictures and masks as files, and encoding a 12-megapixel PNG on the editor's thread would freeze it for about a second.
+- **WebGPU first, checked; WASM otherwise.** A blank or broken result on WebGPU sends that computer to WASM, remembered (Gate 0: this Mac's AMD GPU gives blank masks). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
+- **Licences come from the package**: `modelLicences()` returns each model's name, licence and text for the `/licenses/` page.
+- **Loud failures**: every error is a `PictureModelsError` with a `code` an app can show a message for, and an event name for the logs.
+
+## The interface
+
+```ts
+export type Mask = { width: number; height: number; values: Uint8ClampedArray }; // 0–255; 255 = the part the job is about
+export type Point = { x: number; y: number }; // in the picture's own pixels
+export type Job = 'remove-background' | 'select' | 'remove-object' | 'upscale';
+export type Progress = { job: Job; stage: 'downloading' | 'preparing' | 'running'; loadedBytes?: number; totalBytes?: number };
+export type JobOptions = { onProgress?: (progress: Progress) => void; signal?: AbortSignal; encode?: 'png' };
+// With encode: 'png', every ImageBitmap and Mask below also comes with its png: Blob.
+
+export function removeBackground(picture: ImageBitmap, options?: JobOptions):
+  Promise<{ cutout: ImageBitmap; mask: Mask }>;
+
+// Encodes the picture once (the slow part, about 20 s on WASM); each click after that takes about 0.4 s.
+export function prepareSelection(picture: ImageBitmap, options?: JobOptions): Promise<Selection>;
+export interface Selection {
+  select(points: { include: Point[]; exclude?: Point[] }): Promise<{ mask: Mask; confidence: number }>;
+  close(): void; // frees the encoding
+}
+
+export function removeObject(picture: ImageBitmap, brushed: Mask, options?: JobOptions):
+  Promise<{ filled: ImageBitmap }>;
+
+export function upscale(picture: ImageBitmap, scale: { factor: 2 | 4 }, options?: JobOptions):
+  Promise<{ upscaled: ImageBitmap }>;
+
+export function preload(jobs: Job[], options?: JobOptions): Promise<void>;
+export function release(jobs?: Job[]): Promise<void>; // all jobs when left out; the worker ends when none is left
+export function modelLicences(): readonly { model: string; licence: string; text: string; source: string }[];
+
+export class PictureModelsError extends Error {
+  code: 'download-failed' | 'out-of-memory' | 'picture-too-small' | 'empty-mask' | 'cancelled';
+}
+```
+
+## Models behind it (release 1)
+
+| Job | Model | Download | Gate 0, WASM |
+|---|---|---|---|
+| Remove the background | BiRefNet lite at 512 (MIT) | 98.5 MB | 5–9 s with threads |
+| Select | SlimSAM-77 quantized (Apache-2.0) | 13.8 MB | encode 22 s once, then 0.35–0.5 s a click |
+| Remove an object | MI-GAN pipeline v2 (MIT) | 28 MB | 3.6–4.3 s |
+| Upscale | Real-ESRGAN general-x4v3 (BSD-3-Clause), served by us | 4.8 MB | 58 s for 16 tiles, one thread, at a load of 35 |
+
+## hubnx Design's answers (2026-11-30)
+
+1. `ImageBitmap` in is right: Design keeps each picture's PNG or JPEG bytes and makes a bitmap from them. Out, it needs PNG bytes, hence `encode: 'png'`.
+2. `exclude` points: no view; Design uses only `removeBackground` (its release 2). Kept for Photo's select.
+3. Design's editor draws on the main thread and starts short-lived workers only to open, arrange and save a `.fig`, so this package's worker doesn't get in their way.
+4. No new job, but `release`. Cropping around the subject for every platform's size, later, comes from `removeBackground`'s mask.
+
+Both apps' pages send COEP `require-corp`: Design's check in Playwright's WebKit 27.2 found a `credentialless` page not isolated, and a `require-corp` one isolated in Chrome and WebKit alike.

@@ -1,0 +1,4 @@
+import type { Tool } from '../core/types';
+
+// Every tool, in the rail's order. A part adds its tool with one import and one line here.
+export const tools: Tool[] = [];

@@ -1,0 +1,120 @@
+/* hubnx Photo's design tokens: docs/ui.md §2 (Hub Nexus's shared set) and §3–4 (Photo's own).
+   Names that shared/web-parts reads: --accent, --ink, --muted, --line, --surface, --surface-2, --wrong, --radius, --shadow. */
+:root {
+  color-scheme: light dark;
+
+  /* Shared greys and meanings (§2) */
+  --page: #ffffff;
+  --surface: #f5f5f5; /* also the ground around the picture */
+  --surface-2: #eeeeee;
+  --ink: #0a0a0a;
+  --muted: #6c6c6c;
+  --line: #e5e5e5; /* decoration only */
+  --field-edge: #808080; /* only on a control known by its outline alone */
+  --wrong: #b42318;
+  --danger: var(--wrong);
+  --success: #166534;
+  --warning-ink: #5a4300;
+  --warning-ground: #fff4d6;
+
+  /* Photo's own (§3) */
+  --accent: #0c6cb3;
+  --accent-hover: #095a96;
+  --accent-ink: #0c6cb3; /* words, icons, focus ring */
+  --on-accent: #ffffff;
+  --selected: #e6f1fb;
+  --check-a: #ffffff; /* transparency checks, both themes */
+  --check-b: #e5e5e5;
+  --mask: rgb(255 0 0 / 50%);
+
+  /* Type (§2) */
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --size-12: 0.75rem;
+  --size-13: 0.8125rem;
+  --size-14: 0.875rem;
+  --size-16: 1rem;
+  --size-18: 1.125rem;
+  --size-20: 1.25rem;
+  --size-24: 1.5rem;
+  --size-36: 2.25rem;
+  --size-48: 3rem;
+
+  /* Spacing (§2) */
+  --space-4: 0.25rem;
+  --space-8: 0.5rem;
+  --space-12: 0.75rem;
+  --space-16: 1rem;
+  --space-24: 1.5rem;
+  --space-32: 2rem;
+  --space-48: 3rem;
+  --space-64: 4rem;
+
+  /* Corners, heights and widths (§4) */
+  --radius: 0.375rem; /* 6: controls */
+  --radius-panel: 0.625rem; /* 10: floating panels, cards, dialogs */
+  --radius-pill: 999px;
+  --height-small: 2rem; /* 32 */
+  --height: 2.5rem; /* 40 */
+  --height-main: 3rem; /* 48 */
+  --touch: 2.75rem; /* 44 */
+  --rail: 5rem; /* 80 */
+  --panel: 17.5rem; /* 280 */
+  --dialog: 35rem; /* 560 */
+  --top-bar: 3.5rem; /* 56 */
+  --shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --page: #0a0a0a;
+    --surface: #171717;
+    --surface-2: #262626;
+    --ink: #fafafa;
+    --muted: #a1a1a1;
+    --line: rgb(255 255 255 / 10%);
+    --field-edge: #737373;
+    --wrong: #ff6467;
+    --success: #44c166;
+    --warning-ink: #f6e3a8;
+    --warning-ground: #3a3016;
+    --accent-hover: #0f78c6;
+    --accent-ink: #7cc4ff;
+    --selected: #12304a;
+    --shadow: 0 8px 24px rgb(0 0 0 / 50%);
+  }
+}
+
+:root[data-theme='dark'] {
+  --page: #0a0a0a;
+  --surface: #171717;
+  --surface-2: #262626;
+  --ink: #fafafa;
+  --muted: #a1a1a1;
+  --line: rgb(255 255 255 / 10%);
+  --field-edge: #737373;
+  --wrong: #ff6467;
+  --success: #44c166;
+  --warning-ink: #f6e3a8;
+  --warning-ground: #3a3016;
+  --accent-hover: #0f78c6;
+  --accent-ink: #7cc4ff;
+  --selected: #12304a;
+  --shadow: 0 8px 24px rgb(0 0 0 / 50%);
+}
+
+/* Interface size (§2): Standard, Large 115%, Largest 130%. Every size is in rem, so all of it follows. */
+:root[data-size='large'] { font-size: 115%; }
+:root[data-size='largest'] { font-size: 130%; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 var(--size-14) / 1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
