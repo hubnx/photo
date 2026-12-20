@@ -14,5 +14,6 @@ export default defineConfig({
   worker: { format: 'es' },
   // The watchdog first: a test worker whose vitest died ends itself instead of holding the computer (tests/helpers).
   // local/ holds review checkouts and outputs, never this repo's tests.
-  test: { setupFiles: ['./tests/helpers/orphan-watchdog.ts'], exclude: [...configDefaults.exclude, 'local/**'] },
+  // 20 s per test: tests run at background priority, and 5 s fails when the Mac is busy (meet, 12-20).
+  test: { setupFiles: ['./tests/helpers/orphan-watchdog.ts'], exclude: [...configDefaults.exclude, 'local/**'], testTimeout: 20_000 },
 });
