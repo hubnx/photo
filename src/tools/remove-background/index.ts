@@ -1,6 +1,7 @@
 import './remove-background.css';
 import { Check, CircleAlert, createElement, Images, type IconNode } from 'lucide';
 import type { Progress } from '@hubnx/picture-models';
+import { count } from '../../core/count';
 import type { Editor, Tool } from '../../core/types';
 import {
   BATCH_ZIP_NAME,
@@ -452,6 +453,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
       });
       if (result && !isDisposed) {
         triggerBlobDownload(result.zipBlob, BATCH_ZIP_NAME);
+        count('remove-background');
         lastBatchStatus = formatBatchStatus(result.fileNames.length, result.leftOut);
       }
     } catch (error) {

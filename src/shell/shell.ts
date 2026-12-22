@@ -1,3 +1,4 @@
+import { count } from '../core/count';
 import type { Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
 import { attachDropAndPaste, openFile, openFileAnyway, type OpenError } from '../open/open';
@@ -731,6 +732,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   }
 
   function syncEditorState(change?: EditorChange): void {
+    if (change === 'open') count('open');
+    if (change === 'commit' && activeTool) count(activeTool.id);
     const picture = editor.picture();
     // A sideways swipe is the browser's Back, which would lose an open picture.
     document.documentElement.style.overscrollBehaviorX = picture ? 'none' : '';
@@ -905,6 +908,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const onErrorDismissClick = () => clearError();
 
   function showOpenError(error: OpenError, file: File) {
+    if (error.code === 'heic') count('heic-note');
     if (error.code !== 'too-large') return showError(error.message);
     const retry = document.createElement('button');
     retry.type = 'button';

@@ -1,4 +1,5 @@
 import { createPopup, popupHead } from '@hubnx/web-parts/popup';
+import { count } from '../core/count';
 import type { Editor } from '../core/types';
 import { defaultQuality, downloadName, exportPicture, formats, hasTransparency, type ExportFormat } from './export';
 import { sizePreview } from './preview';
@@ -97,6 +98,7 @@ export function openDownloadDialog(editor: Editor) {
       link.href = URL.createObjectURL(blob);
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      count('download');
       dialog.close();
     } catch (cause) {
       console.error('export.download_failed', cause);

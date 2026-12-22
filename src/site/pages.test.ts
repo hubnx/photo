@@ -25,6 +25,13 @@ describe('sitemap writer', () => {
   });
 });
 
+it('gives a finger 44 px on every link of a page, also in running text', () => {
+  const px = (name: string) => 16 * Number(new RegExp(`${name}: ([\\d.]+)rem`).exec(tokensCss)![1]);
+  const [, padding] = /@media \(pointer: coarse\) \{ \.site-main p a, \.site-list a \{ padding-block: var\((--[\w-]+)\); \} \}/.exec(pageCss)!;
+  // The text itself is at least as high as its font: 16 px on these pages.
+  expect(px('--size-16') + 2 * px(padding!)).toBeGreaterThanOrEqual(44);
+});
+
 describe('footer links', () => {
   it('links all four site pages plus mailto:photo@hubnx.com', () => {
     expect(FOOTER_LINKS.map((link) => link.href)).toEqual([

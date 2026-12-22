@@ -1,0 +1,5 @@
+hubnx Photo asks for this file when a picture is opened, a job is done or a picture is downloaded, and when it tells you
+that your browser can't open a HEIC photo, with only that word in the address, such as count.txt?upscale. Each word is
+sent once at most until another picture is opened. Our server's log keeps the date, the time and that address for 30
+days, then only the daily totals stay. It keeps no IP address, no browser name, no cookie, and nothing about what is in
+your picture, which never leaves your computer.

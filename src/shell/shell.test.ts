@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { count } from '../core/count';
 import { createEditor } from '../core/editor';
 import type { Tool, View } from '../core/types';
 import { hasWaitingToolAction, mountShell } from './shell';
+
+vi.mock('../core/count', () => ({ count: vi.fn() }));
+beforeEach(() => { vi.mocked(count).mockClear(); });
 
 const enabledButton = {
   matches: () => false,
@@ -46,6 +50,8 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   await vi.waitFor(() => expect(editor.picture()?.name).toBe(wide.name), { timeout: 10_000 });
   expect(alert.hidden).toBe(true);
   expect(words(alert).trim()).toBe('');
+  // The photo this browser can't read and the picture that opened, and none of the other tries.
+  expect(vi.mocked(count).mock.calls).toEqual([['heic-note'], ['open']]);
   shell.destroy();
 });
 
@@ -457,6 +463,25 @@ it('keeps a plain message through progress and clears it once the picture change
 
   editor.commit('Brightness +20', makeBitmap());
   expect(banner.hidden).toBe(true);
+
+  shell.destroy();
+});
+
+it('counts a picture opened and a job whose tool changes it, and nothing else', ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { createElement } = setupShellDom();
+  const editor = createEditor();
+  const upscale: Tool = { id: 'upscale', name: 'Upscale', icon: 'scaling', group: 'jobs', open: () => () => {} };
+  const shell = mountShell(createElement(), { editor, tools: [upscale] });
+
+  editor.open({ bitmap: makeBitmap(), name: 'first.png' });
+  shell.selectTool('upscale');
+  editor.setBusy('Upscaling…');
+  expect(vi.mocked(count).mock.calls).toEqual([['open']]);
+  editor.commit('Upscale 2×', makeBitmap());
+  editor.undo();
+  editor.redo();
+  expect(vi.mocked(count).mock.calls).toEqual([['open'], ['upscale']]);
 
   shell.destroy();
 });

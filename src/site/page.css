@@ -19,6 +19,8 @@ a { color: var(--accent-ink); text-underline-offset: 0.15em; }
 .site-main p, .site-list { max-width: 44rem; margin: 0 0 var(--space-16); }
 .site-list { padding-inline-start: var(--space-24); }
 .site-list li + li { margin-top: var(--space-8); }
+/* A finger needs 44 px: padding on a link in running text widens what it catches and leaves the lines where they are. */
+@media (pointer: coarse) { .site-main p a, .site-list a { padding-block: var(--space-16); } }
 .site-muted { color: var(--muted); }
 
 .site-footer { border-top: 1px solid var(--line); padding-block: var(--space-16); font-size: var(--size-14); }

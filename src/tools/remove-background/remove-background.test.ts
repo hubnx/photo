@@ -1,10 +1,12 @@
 import { unzipSync, ZipPassThrough } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { count } from '../../core/count';
 import { createEditor } from '../../core/editor';
 import type { View } from '../../core/types';
 import { mountShell } from '../../shell/shell';
 import { tools } from '../index';
 
+vi.mock('../../core/count', () => ({ count: vi.fn() }));
 vi.mock('@hubnx/picture-models', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@hubnx/picture-models')>();
   return {
@@ -334,6 +336,7 @@ const RUNNING: Progress = { job: 'remove-background', stage: 'running' };
 beforeEach(() => {
   resetRemoveBackgroundState();
   mockedRemoveBackground.mockReset();
+  vi.mocked(count).mockClear();
 });
 
 afterEach(() => {
@@ -1051,7 +1054,7 @@ describe('panel batch, Cancel and error', () => {
     mockedRemoveBackground.mockImplementation(cutOut);
     const editor = createEditor();
     const { byClass, close } = openToolPanel(dom, editor);
-    const count = countWrites(byClass('rb-status-copy'));
+    const status = countWrites(byClass('rb-status-copy'));
 
     chooseFiles(dom, ['a.jpg', 'b.jpg']);
     await vi.waitFor(() => expect(byClass('rb-status').hidden).toBe(false), { timeout: 10_000 });
@@ -1059,7 +1062,8 @@ describe('panel batch, Cancel and error', () => {
 
     expect(browser.clicked).toEqual(['no-background.zip']);
     expect(byClass('rb-status-copy').textContent).toBe('Downloaded 2 pictures in no-background.zip.');
-    expect(count.writes).toBe(1);
+    expect(status.writes).toBe(1);
+    expect(count).toHaveBeenCalledExactlyOnceWith('remove-background');
     close();
   });
 
@@ -1128,6 +1132,7 @@ describe('panel batch, Cancel and error', () => {
     expect(byClass('rb-error-fix').textContent).toBe('Choose fewer pictures and try again.');
     expect(byClass('rb-status').hidden).toBe(true);
     expect(browser.clicked).toEqual([]);
+    expect(count).not.toHaveBeenCalled();
     expect(mockedRemoveBackground).toHaveBeenCalledTimes(runs);
     close();
   });

@@ -1,4 +1,5 @@
 import { platformSizes, type PlatformId, type Rectangle } from '@hubnx/web-parts/platform-sizes';
+import { count } from '../../core/count';
 import type { Picture, Tool } from '../../core/types';
 import { archive } from './archive';
 import { draw, findSubject } from './frame';
@@ -113,6 +114,7 @@ export const resizeForSocial: Tool = {
         link.download = 'platform-sizes.zip';
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        count('resize-for-social');
         status.value = '';
       } catch (error) {
         if (signal.aborted) return;
