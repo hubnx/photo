@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEditor } from '../../core/editor';
+import type { View } from '../../core/types';
 import { icons } from '../../shell/icon';
 import { tools } from '../index';
 import { resampleBitmap, resizeCanvasBitmap, resizeTool } from './index';
@@ -188,7 +189,7 @@ describe('resize panel single source of truth', () => {
   it('keeps whole-pixel target across unit switches without drift (1000 px on 16,384 px)', () => {
     const ui = createFakePanel(), editor = createEditor();
     editor.open({ bitmap: { width: 16_384, height: 10_000, close() {} } as unknown as ImageBitmap, name: 'wide.png' });
-    const close = resizeTool.open(ui.panel, editor);
+    const close = resizeTool.open(ui.panel, editor, {} as View);
 
     ui.type(ui.width, '1000');
     expect(ui.height.input.value).toBe('610');
@@ -204,7 +205,7 @@ describe('resize panel single source of truth', () => {
   it('keeps both locked sides when typing one side and switching units (1.49 on 100 × 1000, 32.3% of 500)', () => {
     const ui = createFakePanel(), editor = createEditor();
     editor.open({ bitmap: { width: 100, height: 1000, close() {} } as unknown as ImageBitmap, name: 'tall.png' });
-    const close = resizeTool.open(ui.panel, editor);
+    const close = resizeTool.open(ui.panel, editor, {} as View);
 
     ui.type(ui.width, '1.49');
     expect(ui.height.input.value).toBe('10');
@@ -226,7 +227,7 @@ describe('resize panel single source of truth', () => {
     stubCanvas();
     const ui = createFakePanel(), editor = createEditor();
     editor.open({ bitmap: { width: 1000, height: 800, close() {} } as unknown as ImageBitmap, name: 'pic.png' });
-    const close = resizeTool.open(ui.panel, editor);
+    const close = resizeTool.open(ui.panel, editor, {} as View);
 
     ui.type(ui.width, '500');
     ui.type(ui.width, '');

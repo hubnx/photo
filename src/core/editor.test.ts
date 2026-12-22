@@ -43,12 +43,36 @@ describe('editor history', () => {
 
   it('tells listeners about every change', () => {
     const editor = createEditor();
-    let calls = 0;
-    const stop = editor.onChange(() => calls++);
+    const changes: Array<string | undefined> = [];
+    const stop = editor.onChange((change) => changes.push(change));
     editor.open({ bitmap: bitmap(0), name: 'a.png' });
+    editor.commit('Brightness +10', bitmap(1));
+    editor.undo();
+    editor.redo();
+    editor.setBackdrop({ kind: 'colour', colour: '#000000' });
     editor.setBusy('Working');
     stop();
     editor.setBusy(null);
+    expect(changes).toEqual(['open', 'commit', 'undo', 'redo', 'backdrop', 'busy']);
+  });
+
+  it('tracks the view backdrop, notifies onChange, and resets to checks on open', () => {
+    const editor = createEditor();
+    expect(editor.backdrop()).toEqual({ kind: 'checks' });
+
+    let calls = 0;
+    editor.onChange(() => calls++);
+
+    editor.setBackdrop({ kind: 'colour', colour: '#000000' });
+    expect(editor.backdrop()).toEqual({ kind: 'colour', colour: '#000000' });
+    expect(calls).toBe(1);
+
+    // Repeating the same backdrop does not notify again.
+    editor.setBackdrop({ kind: 'colour', colour: '#000000' });
+    expect(calls).toBe(1);
+
+    editor.open({ bitmap: bitmap(1), name: 'next.png' });
+    expect(editor.backdrop()).toEqual({ kind: 'checks' });
     expect(calls).toBe(2);
   });
 });

@@ -149,11 +149,46 @@
   font-size: var(--size-14);
 }
 
+.shell-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+}
+
 .shell-history {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-4);
+}
+
+.shell-zoom {
+  position: relative;
+}
+
+.shell-zoom .shell-menu {
+  inset-inline: 0 auto;
+  width: 12.5rem;
+}
+
+.shell-zoom-button {
+  min-width: 5.25rem;
+  padding: 0 var(--space-12);
+  gap: var(--space-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.shell-zoom-button svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+.shell-menu-shortcut {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: var(--size-12);
 }
 
 .shell-actions {
@@ -389,7 +424,18 @@
   flex: 1;
   /* Messages never take more than half the stage from the picture. */
   min-height: 50%;
-  overflow: hidden;
+  /* clip, not hidden: hidden makes a scroll container, which moves when a tool's handle takes focus. */
+  overflow: clip;
+  touch-action: none;
+}
+
+.shell-viewport[data-pan='ready'] {
+  cursor: grab;
+}
+
+.shell-viewport[data-pan='dragging'] {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .shell-error,
@@ -413,6 +459,17 @@
   );
   background-size: 1rem 1rem;
   box-shadow: 0 0 0 1px var(--line);
+}
+
+.shell-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+:where(.shell-overlay > *) {
+  pointer-events: auto;
 }
 
 /* Start card (§8) */
@@ -517,7 +574,7 @@
 .shell-error {
   margin-top: var(--space-16);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-8);
   max-width: min(var(--dialog), calc(100% - var(--space-32)));
   padding: var(--space-8) var(--space-12);
@@ -527,6 +584,11 @@
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   font-size: var(--size-14);
+}
+
+/* Centred by margins: align-items: center would start a text taller than the banner above where it can scroll to. */
+.shell-error > * {
+  margin-block: auto;
 }
 
 .shell-error svg {
@@ -589,8 +651,16 @@
   text-overflow: ellipsis;
 }
 
-.shell[data-layout='narrow'] .shell-file-name {
+.shell[data-layout='narrow'] .shell-file-name,
+.shell[data-layout='sideways-phone'] .shell-zoom {
   display: none;
+}
+
+/* Only a phone's bar drops the zoom control; an upright tablet keeps Fit and 100%. */
+@media (max-width: 37.4375rem) {
+  .shell[data-layout='narrow'] .shell-zoom {
+    display: none;
+  }
 }
 
 .shell[data-layout='narrow'] .button,

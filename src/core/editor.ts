@@ -1,4 +1,4 @@
-import type { Editor, Picture, StepName } from './types';
+import type { Backdrop, Editor, EditorChange, Picture, StepName } from './types';
 
 type Step = { name: StepName; bitmap: ImageBitmap };
 
@@ -10,8 +10,9 @@ export function createEditor(): Editor {
   let done: Step[] = [];
   let undone: Step[] = [];
   let busyMessage: string | null = null;
-  const listeners = new Set<() => void>();
-  const changed = () => listeners.forEach((listener) => listener());
+  let currentBackdrop: Backdrop = { kind: 'checks' };
+  const listeners = new Set<(change: EditorChange) => void>();
+  const changed = (change: EditorChange) => listeners.forEach((listener) => listener(change));
 
   const current = (): ImageBitmap | null => done.at(-1)?.bitmap ?? opened?.bitmap ?? null;
   const free = (steps: Step[]) => steps.forEach((step) => step.bitmap.close());
@@ -28,7 +29,8 @@ export function createEditor(): Editor {
       opened = picture;
       done = [];
       undone = [];
-      changed();
+      currentBackdrop = { kind: 'checks' };
+      changed('open');
     },
     commit(name, bitmap) {
       if (!opened) throw new Error('commit before a picture is open');
@@ -41,27 +43,43 @@ export function createEditor(): Editor {
         opened.bitmap.close();
         opened = { ...opened, bitmap: oldest.bitmap };
       }
-      changed();
+      changed('commit');
     },
     undo() {
       const step = done.pop();
       if (!step) return;
       undone.push(step);
-      changed();
+      changed('undo');
     },
     redo() {
       const step = undone.pop();
       if (!step) return;
       done.push(step);
-      changed();
+      changed('redo');
     },
     undoName: () => done.at(-1)?.name ?? null,
     redoName: () => undone.at(-1)?.name ?? null,
     setBusy(message) {
       busyMessage = message;
-      changed();
+      changed('busy');
     },
     busy: () => busyMessage,
+    backdrop: () =>
+      currentBackdrop.kind === 'colour'
+        ? { kind: 'colour', colour: currentBackdrop.colour }
+        : { kind: 'checks' },
+    setBackdrop(next) {
+      if (
+        currentBackdrop.kind === next.kind &&
+        (currentBackdrop.kind === 'checks' ||
+          (next.kind === 'colour' && currentBackdrop.colour === next.colour))
+      ) {
+        return;
+      }
+      currentBackdrop =
+        next.kind === 'colour' ? { kind: 'colour', colour: next.colour } : { kind: 'checks' };
+      changed('backdrop');
+    },
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

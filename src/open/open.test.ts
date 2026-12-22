@@ -37,6 +37,22 @@ describe('opening pictures', () => {
     expect(editor.undoName()).toBe('Rotate right');
   });
 
+  it('drops the picture that is loading as soon as another file is chosen, however slow that one is', async () => {
+    const editor = createEditor();
+    const { decode, bitmap } = decoder();
+    let finish!: () => void;
+    decode.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(bitmap); }));
+    const first = openFile(gif, editor);
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce(), { timeout: 10_000 });
+    const unread = new File(['GIF87a'], 'unread.gif');
+    vi.spyOn(unread, 'slice').mockReturnValue({ arrayBuffer: () => new Promise(() => {}) } as unknown as Blob);
+    void openFile(unread, editor);
+    finish();
+    await first;
+    expect(editor.picture()).toBeNull();
+    expect(bitmap.close).toHaveBeenCalledOnce();
+  });
+
   it('opens a mislabeled GIF with the browser and keeps the name', async () => {
     const { bitmap, decode } = decoder();
     const editor = createEditor();
@@ -142,20 +158,22 @@ describe('drop and paste', () => {
     vi.stubGlobal('document', page);
     const editor = createEditor();
     const onError = vi.fn();
-    const stop = attachDropAndPaste(target, editor, onError);
+    const onPicture = vi.fn();
+    const stop = attachDropAndPaste(target, editor, onError, onPicture);
     const drop = (...files: File[]) =>
       target.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files } }));
     const paste = (...files: File[]) =>
       page.dispatchEvent(Object.assign(new Event('paste'), { clipboardData: { files } }));
-    return { editor, onError, stop, drop, paste };
+    return { editor, onError, onPicture, stop, drop, paste };
   }
 
   it('skips non-pictures, takes the first picture and detaches both listeners', async () => {
     const { decode } = decoder();
-    const { editor, onError, stop, drop, paste } = listen();
+    const { editor, onError, onPicture, stop, drop, paste } = listen();
     paste(text);
     drop(text, gif, heic);
     await vi.waitFor(() => expect(editor.picture()?.name).toBe(gif.name), { timeout: 10_000 });
+    expect(onPicture).toHaveBeenCalledOnce();
     const other = new File(['GIF87a'], 'other');
     const read = vi.spyOn(other, 'slice');
     stop();
@@ -164,6 +182,43 @@ describe('drop and paste', () => {
     expect(read).not.toHaveBeenCalled();
     expect(decode).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('leaves the picture that is loading alone when a dropped file is no picture', async () => {
+    const { decode, bitmap } = decoder();
+    let finish!: () => void;
+    decode.mockReturnValueOnce(new Promise(resolve => { finish = () => resolve(bitmap); }));
+    const { editor, onPicture, drop, paste } = listen();
+    drop(gif);
+    await vi.waitFor(() => expect(decode).toHaveBeenCalledOnce(), { timeout: 10_000 });
+    const read = vi.spyOn(text, 'slice');
+    drop(text);
+    paste(text);
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4), { timeout: 10_000 }); // its first bytes, then more
+    await new Promise(resolve => setTimeout(resolve));
+    finish();
+    await vi.waitFor(() => expect(editor.picture()?.bitmap).toBe(bitmap), { timeout: 10_000 });
+    expect(onPicture).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['a newer drop', (listening: ReturnType<typeof listen>) => listening.drop(gif)],
+    ['Open anyway', (listening: ReturnType<typeof listen>) => openFileAnyway(gif, listening.editor)],
+  ])('lets %s win over an older drop whose file is slower to read', async (_name, open) => {
+    const { decode } = decoder();
+    const listening = listen();
+    const { editor, drop } = listening;
+    const slow = new File(['GIF87a'], 'slow.gif');
+    let arrive!: () => void;
+    const bytes = new Promise<ArrayBuffer>(resolve => { arrive = () => resolve(new TextEncoder().encode('GIF87a').buffer); });
+    vi.spyOn(slow, 'slice').mockReturnValue({ arrayBuffer: () => bytes } as unknown as Blob);
+    drop(slow);
+    await open(listening);
+    await vi.waitFor(() => expect(editor.picture()?.name).toBe(gif.name), { timeout: 10_000 });
+    arrive();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(editor.picture()?.name).toBe(gif.name);
+    expect(decode).toHaveBeenCalledOnce();
   });
 
   it('reports the first picture’s error without opening the next one', async () => {

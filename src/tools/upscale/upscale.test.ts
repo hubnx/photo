@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { icons } from 'lucide';
 import type { JobOptions } from '@hubnx/picture-models';
 import { createEditor } from '../../core/editor';
+import type { View } from '../../core/types';
 import { tools } from '../index';
 
 const tokensCss = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
@@ -145,7 +146,7 @@ describe('upscale panel interactions', () => {
     editor.open({ bitmap, name: 'bridge.jpg' });
 
     const panel = dom.create();
-    const close = createUpscaleTool({ initialDownloaded: false }).open(panel, editor);
+    const close = createUpscaleTool({ initialDownloaded: false }).open(panel, editor, {} as View);
 
     const [btn2x, btn4x] = dom.byClass(panel, 'upscale-segment');
     const [sizeValue] = dom.byClass(panel, 'upscale-size-value');

@@ -64,6 +64,14 @@
   --shadow: 0 8px 24px rgb(0 0 0 / 16%);
 }
 
+/* A finger needs 44 px (§4): on a touch screen the two smaller heights grow to it, in every layout and tool. */
+@media (pointer: coarse) {
+  :root {
+    --height-small: var(--touch);
+    --height: var(--touch);
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --page: #0a0a0a;

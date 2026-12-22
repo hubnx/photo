@@ -5,7 +5,7 @@ import { icons, resolveIconNode, toLucideIconKey } from './icon';
 describe('Lucide icon lookup', () => {
   it('includes the icon of every registered tool in the shell map', () => {
     const names = Object.keys(icons);
-    for (const tool of tools) expect(names, tool.id).toContain(tool.icon);
+    for (const tool of tools) expect(names, tool.id).toContain(toLucideIconKey(tool.icon));
   });
 
   it('converts kebab-case names to PascalCase keys', () => {

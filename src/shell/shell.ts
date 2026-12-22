@@ -1,9 +1,9 @@
-import type { Editor, Picture, Tool } from '../core/types';
+import type { Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
 import { attachDropAndPaste, openFile, openFileAnyway, type OpenError } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
-import { isEditableTarget, matchShortcut } from './keyboard';
+import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
 import { pickLayout, startScreen, type ShellLayout } from './layout';
 import {
   applySettings,
@@ -16,7 +16,13 @@ import {
   type StorageLike,
   type ThemePreference,
 } from './settings';
-import { DEFAULT_STAGE_MARGIN, fit } from './viewport';
+import {
+  clampView, DEFAULT_STAGE_MARGIN, fitView, formatZoom, isPixelated, panView,
+  pictureToScreen as mapPictureToScreen, pinchView, placePicture, screenToPicture as mapScreenToPicture,
+  stepZoom, wheelPixels, wheelZoomFactor, zoomAt, type Drawn, type Pinch, type Point, type ViewState,
+} from './view';
+
+export type { Point, Size, ViewState } from './view';
 
 export interface ShellOptions {
   editor: Editor;
@@ -29,8 +35,14 @@ export interface ShellOptions {
 export interface ShellHandle {
   /** Selects a tool by id, or closes the active tool when id is null. */
   selectTool(id: string | null): void;
-  /** Re-fits and redraws the picture canvas. */
+  /** Redraws the picture canvas for the current view and stage size. */
   redraw(): void;
+  /** Maps a point in picture pixels to stage CSS pixels. */
+  pictureToScreen(point: Point): Point;
+  /** Maps a point in stage CSS pixels to picture pixels. */
+  screenToPicture(point: Point): Point;
+  /** Called whenever zoom or pan changes; returns a function that stops listening. */
+  onViewChange(listener: (state: ViewState) => void): () => void;
   /** Cleans up all listeners, observers, and active tool state. */
   destroy(): void;
 }
@@ -70,6 +82,16 @@ async function savePictureAsPng(picture: Picture): Promise<void> {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function copyPicture(picture: Picture): Promise<void> {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    throw new Error('clipboard unavailable');
+  }
+  // Pass the PNG promise directly so Safari keeps the user gesture alive.
+  await navigator.clipboard.write([
+    new ClipboardItem({ 'image/png': exportPicture(picture.bitmap, { format: 'png' }) }),
+  ]);
+}
+
 /** Mounts the hubnx Photo shell into container and wires it to the editor and tool list. */
 export function mountShell(container: HTMLElement, options: ShellOptions): ShellHandle {
   const { editor, tools, storage } = options;
@@ -77,12 +99,24 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   let settings: ShellSettings = loadSettings(storage);
   applySettings(settings, document.documentElement);
 
+  const viewAbort = new AbortController();
+  const { signal } = viewAbort;
   let currentLayout: ShellLayout = pickLayout(window.innerWidth, window.innerHeight);
   let activeTool: Tool | null = null;
   let activeCleanup: (() => void) | null = null;
   let isExporting = false;
-  let isMenuOpen = false;
   let dragDepth = 0;
+  let view: ViewState = { scale: 1, x: 0, y: 0, fitted: true };
+  // The view on whole screen pixels: what is on screen, and so what tools measure by.
+  let drawn: Drawn = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+  let overlayOrigin: Point = { x: 0, y: 0 };
+  let lastNotified = '';
+  let spaceHeld = false;
+  let panId: number | null = null;
+  let lastPan: Point | null = null;
+  const touches = new Map<number, Point>();
+  let pinchStart: { view: ViewState; pinch: Pinch } | null = null;
+  const viewListeners = new Set<(state: ViewState) => void>();
 
   // Root shell container
   const root = document.createElement('div');
@@ -134,6 +168,66 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   redoButton.append(createIcon('redo-2', { size: 20 }));
 
   historyGroup.append(undoButton, redoButton);
+
+  // Zoom menu (§5, §6)
+  const zoomWrap = document.createElement('div');
+  zoomWrap.className = 'shell-zoom';
+  const zoomButton = document.createElement('button');
+  zoomButton.type = 'button';
+  zoomButton.className = 'button button-secondary shell-zoom-button';
+  zoomButton.title = 'Zoom';
+  zoomButton.setAttribute('aria-haspopup', 'menu');
+  zoomButton.setAttribute('aria-expanded', 'false');
+  zoomButton.setAttribute('aria-controls', 'shell-zoom-menu');
+  const zoomLabel = document.createElement('span');
+  zoomLabel.textContent = '100%';
+  zoomButton.append(zoomLabel, createIcon('chevron-down', { size: 16 }));
+
+  const zoomMenu = document.createElement('div');
+  zoomMenu.id = 'shell-zoom-menu';
+  zoomMenu.className = 'shell-menu';
+  zoomMenu.setAttribute('role', 'menu');
+  zoomMenu.setAttribute('aria-label', 'Zoom');
+  zoomMenu.hidden = true;
+
+  const modKey = /Mac|iPhone|iPad/i.test(navigator.userAgent) ? '⌘ ' : 'Ctrl+';
+  const zoomItemButtons: HTMLButtonElement[] = [];
+  for (const entry of [
+    { label: 'Zoom in', shortcut: `${modKey}+`, run: () => zoomByStep(1) },
+    { label: 'Zoom out', shortcut: `${modKey}−`, run: () => zoomByStep(-1) },
+    null,
+    { label: 'Fit', shortcut: `${modKey}0`, run: () => resetToFit() },
+    { label: '100%', shortcut: `${modKey}1`, run: () => zoomTo(1) },
+  ]) {
+    if (!entry) {
+      const sep = document.createElement('hr');
+      sep.className = 'shell-menu-separator';
+      sep.setAttribute('role', 'separator');
+      zoomMenu.append(sep);
+      continue;
+    }
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'shell-menu-item';
+    item.setAttribute('role', 'menuitem');
+    item.append(entry.label);
+    const hint = document.createElement('span');
+    hint.className = 'shell-menu-shortcut';
+    hint.textContent = entry.shortcut;
+    item.append(hint);
+    item.addEventListener('click', () => {
+      entry.run();
+      zoomMenuHandle.setOpen(false);
+      zoomButton.focus();
+    }, { signal });
+    zoomItemButtons.push(item);
+    zoomMenu.append(item);
+  }
+  zoomWrap.append(zoomButton, zoomMenu);
+
+  const centerGroup = document.createElement('div');
+  centerGroup.className = 'shell-center';
+  centerGroup.append(historyGroup, zoomWrap);
 
   const actions = document.createElement('div');
   actions.className = 'shell-actions';
@@ -244,7 +338,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   downloadButton.append(downloadLabel);
 
   actions.append(settingsWrap, downloadButton);
-  topbar.append(brand, historyGroup, actions);
+  topbar.append(brand, centerGroup, actions);
 
   // --- Workspace ---
   const workspace = document.createElement('div');
@@ -366,23 +460,65 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const canvas = document.createElement('canvas');
   canvas.className = 'shell-canvas';
   canvas.setAttribute('role', 'img');
-  viewport.append(canvas);
 
-  // Error banner for errors while a picture is already open
+  function createOverlay(): HTMLElement {
+    const element = document.createElement('div');
+    element.className = 'shell-overlay';
+    return element;
+  }
+  let overlay = createOverlay();
+
+  viewport.append(canvas, overlay);
+
+  /** Gives the next tool an overlay of its own, so nothing the last one put or listens for on it stays. */
+  function renewOverlay(): void {
+    const { width, height, transform } = overlay.style;
+    overlay.remove();
+    overlay = createOverlay();
+    Object.assign(overlay.style, { width, height, transform });
+    viewport.append(overlay);
+  }
+
+  // What a tool subscribes to while it opens: one that throws part-way returns no cleanup, so the shell stops these.
+  let openingStops: (() => void)[] | null = null;
+  const whileOpening = (stop: () => void) => {
+    openingStops?.push(stop);
+    return stop;
+  };
+  const toolEditor: Editor = Object.assign(Object.create(editor) as Editor, {
+    onChange: (listener: Parameters<Editor['onChange']>[0]) => whileOpening(editor.onChange(listener)),
+  });
+
+  const sharedView: Omit<View, 'overlay'> = {
+    pictureToScreen(point) {
+      const mapped = mapPictureToScreen(drawn, point);
+      return { x: mapped.x - overlayOrigin.x, y: mapped.y - overlayOrigin.y };
+    },
+    screenToPicture: (point) =>
+      mapScreenToPicture(drawn, { x: point.x + overlayOrigin.x, y: point.y + overlayOrigin.y }),
+    onViewChange(listener) {
+      viewListeners.add(listener);
+      return whileOpening(() => viewListeners.delete(listener));
+    },
+  };
+
+  // Error banner for errors while a picture is already open; before that they show on the start card (showError)
   const errorBanner = document.createElement('div');
   errorBanner.className = 'shell-error';
   errorBanner.setAttribute('role', 'alert');
   errorBanner.hidden = true;
 
-  const errorBannerIcon = createIcon('circle-alert', { size: 16 });
-  const errorBannerText = document.createElement('span');
+  const errorIcon = createIcon('circle-alert', { size: 16 });
+  const errorText = document.createElement('span');
+  const errorMessage = document.createElement('span');
+  const errorQuestion = document.createElement('span');
+  errorText.append(errorMessage, ' ', errorQuestion);
   const errorBannerDismiss = document.createElement('button');
   errorBannerDismiss.type = 'button';
   errorBannerDismiss.className = 'button button-icon shell-error-dismiss';
   errorBannerDismiss.setAttribute('aria-label', 'Dismiss message');
   errorBannerDismiss.title = 'Dismiss message';
   errorBannerDismiss.append(createIcon('x', { size: 16 }));
-  errorBanner.append(errorBannerIcon, errorBannerText, errorBannerDismiss);
 
   // Busy live region
   const busyLine = document.createElement('div');
@@ -415,34 +551,69 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     }
   }
 
-  function setMenuOpen(open: boolean, moveFocus = false): void {
-    isMenuOpen = open;
-    settingsMenu.hidden = !open;
-    settingsButton.setAttribute('aria-expanded', String(open));
-    if (open && moveFocus) {
-      menuItemButtons[0]?.focus();
-    }
+  type MenuHandle = { wrap: HTMLElement; button: HTMLButtonElement; isOpen(): boolean; setOpen(open: boolean, focus?: boolean): void };
+  let openMenu: MenuHandle | null = null;
+
+  function wireMenu(wrap: HTMLElement, button: HTMLButtonElement, menu: HTMLElement, items: HTMLButtonElement[]): MenuHandle {
+    let opened = false;
+    const setOpen = (next: boolean, moveFocus = false) => {
+      if (next && openMenu && openMenu !== handle) openMenu.setOpen(false);
+      opened = next;
+      menu.hidden = !next;
+      button.setAttribute('aria-expanded', String(next));
+      openMenu = next ? handle : openMenu === handle ? null : openMenu;
+      if (next && moveFocus) items[0]?.focus();
+    };
+    button.addEventListener('click', () => setOpen(!opened), { signal });
+    button.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' && !opened) { event.preventDefault(); setOpen(true, true); }
+    }, { signal });
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); setOpen(false); button.focus(); }
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const cur = items.indexOf(document.activeElement as HTMLButtonElement);
+        items[cur === -1 ? 0 : (cur + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+      }
+    }, { signal });
+    const handle: MenuHandle = { wrap, button, isOpen: () => opened, setOpen };
+    return handle;
+  }
+
+  wireMenu(settingsWrap, settingsButton, settingsMenu, menuItemButtons);
+  const zoomMenuHandle = wireMenu(zoomWrap, zoomButton, zoomMenu, zoomItemButtons);
+
+  // True while a question waits (the large-picture warning's Open anyway). Plain messages come and go beside it.
+  let asks = false;
+  // Where messages show: on the start card, then over the picture.
+  let messageBox: HTMLElement | null = null;
+
+  /** Takes a plain message away and leaves the question. */
+  function clearMessage(): void {
+    errorMessage.replaceChildren();
+    if (!asks) startError.hidden = errorBanner.hidden = true;
   }
 
   function clearError(): void {
-    startError.hidden = true;
-    startError.replaceChildren();
-    errorBanner.hidden = true;
-    errorBannerText.textContent = '';
+    errorQuestion.replaceChildren();
+    asks = false;
+    clearMessage();
   }
 
-  function showError(message: string): HTMLElement {
-    if (editor.picture()) {
-      errorBannerText.textContent = message;
-      errorBanner.hidden = false;
-      return errorBannerText;
-    } else {
-      const text = document.createElement('span');
-      text.textContent = message;
-      startError.replaceChildren(createIcon('circle-alert', { size: 16 }), text);
-      startError.hidden = false;
-      return text;
+  /** Shows a message; one with a button is a question. */
+  function showError(message: string, button?: HTMLButtonElement): void {
+    const text = document.createElement('span');
+    text.textContent = message;
+    if (button) {
+      text.append(' ', button);
+      asks = true;
     }
+    (button ? errorQuestion : errorMessage).replaceChildren(text);
+    const box = editor.picture() ? errorBanner : startError;
+    // Once, not at each message: a button taken out and put back loses the keyboard.
+    if (box !== messageBox) box.replaceChildren(errorIcon, errorText, ...(box === errorBanner ? [errorBannerDismiss] : []));
+    messageBox = box;
+    box.hidden = false;
   }
 
   function updateDownloadButton(): void {
@@ -455,56 +626,151 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     downloadButton.classList.toggle('button-secondary', !isMain);
   }
 
-  function redraw(): void {
-    const picture = editor.picture();
-    if (!picture) return;
-
-    const stageWidth = viewport.clientWidth;
-    const stageHeight = viewport.clientHeight;
-    if (stageWidth <= 0 || stageHeight <= 0) return;
-
-    const margin =
-      currentLayout === 'wide' || currentLayout === 'medium'
-        ? DEFAULT_STAGE_MARGIN
-        : COMPACT_STAGE_MARGIN;
-    const rect = fit(picture.bitmap.width, picture.bitmap.height, stageWidth, stageHeight, margin);
-    const dpr = Math.max(1, window.devicePixelRatio || 1);
-
-    canvas.style.width = `${rect.width}px`;
-    canvas.style.height = `${rect.height}px`;
-    canvas.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
-    canvas.setAttribute(
-      'aria-label',
-      `${picture.name}, ${picture.bitmap.width} by ${picture.bitmap.height} pixels`,
-    );
-
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(picture.bitmap, 0, 0, canvas.width, canvas.height);
+  function syncZoomDisplay(): void {
+    const hasPicture = editor.picture() !== null;
+    const text = hasPicture ? formatZoom(zoomNow()) : '100%';
+    zoomLabel.textContent = text;
+    zoomButton.disabled = !hasPicture;
+    zoomButton.setAttribute('aria-label', `Zoom, ${text}`);
+    if (!hasPicture && zoomMenuHandle.isOpen()) zoomMenuHandle.setOpen(false);
   }
 
-  function syncEditorState(): void {
+  function notifyView(): void {
+    syncZoomDisplay();
+    // The canvas counts screen pixels; with the density, that says the overlay's size too.
+    const now = JSON.stringify([view, drawn, overlayOrigin, canvas.width, canvas.height, densityNow()]);
+    if (now === lastNotified) return;
+    lastNotified = now;
+    for (const listener of viewListeners) listener({ ...view });
+  }
+
+  const stageMargin = () =>
+    currentLayout === 'wide' || currentLayout === 'medium' ? DEFAULT_STAGE_MARGIN : COMPACT_STAGE_MARGIN;
+
+  const densityNow = () => window.devicePixelRatio || 1;
+  const zoomNow = () => view.scale * densityNow();
+
+  /** The picture and the stage it is drawn on, or null while there is no picture or no room for it. */
+  function measure() {
     const picture = editor.picture();
+    const density = densityNow();
+    // The browser draws a box from the screen pixel nearest its start to the one nearest its end, so its size alone
+    // can't say how many it gets. (0.001: half a pixel rounds up, also when it comes out a digit short.)
+    const pixel = (at: number) => Math.round(at * density + 0.001);
+    const drawnLength = (start: number, length: number) => (pixel(start + length) - pixel(start)) / density;
+    const box = viewport.getBoundingClientRect();
+    const width = drawnLength(box.left, box.width);
+    const height = drawnLength(box.top, box.height);
+    if (!picture || width <= 0 || height <= 0) return null;
+    const pic = { width: picture.bitmap.width, height: picture.bitmap.height };
+    return { picture, pic, stage: { width, height, density } };
+  }
+
+  function resetToFit(): void {
+    if (!editor.picture()) return;
+    view = { ...view, fitted: true };
+    redraw();
+  }
+
+  function zoomTo(zoom: number, anchor?: Point): void {
+    const now = measure();
+    if (!now) return;
+    const { pic, stage } = now;
+    const center = { x: stage.width / 2, y: stage.height / 2 };
+    const next = zoomAt(view, zoom / stage.density, anchor ?? center, pic, stage, stageMargin());
+    // A zoom that changes nothing but the last digits must not stop the picture from re-fitting.
+    if (Math.abs(next.scale / view.scale - 1) < 1e-9) return;
+    view = next;
+    redraw();
+  }
+
+  function zoomByStep(direction: 1 | -1): void {
+    zoomTo(stepZoom(zoomNow(), direction));
+  }
+
+  function redraw(): void {
+    const now = measure();
+    if (!now) { syncZoomDisplay(); return; }
+    const { picture, pic, stage } = now;
+    const margin = stageMargin();
+    view = view.fitted ? fitView(pic, stage, margin) : clampView(view, pic, stage, margin);
+
+    // Draw only the visible slice so zoomed-in canvases stay within stage bounds.
+    const { density } = stage;
+    const { whole, seen } = placePicture(view, pic, stage);
+    // What one picture pixel takes on the canvas.
+    const sizeX = whole.width / pic.width;
+    const sizeY = whole.height / pic.height;
+    drawn = { x: whole.left / density, y: whole.top / density, scaleX: sizeX / density, scaleY: sizeY / density };
+    overlayOrigin = { x: seen.left / density, y: seen.top / density };
+    for (const { style } of [canvas, overlay]) {
+      style.width = `${seen.width / density}px`;
+      style.height = `${seen.height / density}px`;
+      style.transform = `translate(${overlayOrigin.x}px, ${overlayOrigin.y}px)`;
+    }
+    canvas.width = seen.width;
+    canvas.height = seen.height;
+    canvas.setAttribute('aria-label', `${picture.name}, ${pic.width} by ${pic.height} pixels`);
+
+    const context = canvas.getContext('2d');
+    if (context) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.imageSmoothingEnabled = !isPixelated(zoomNow());
+      // The default leaves a large picture's thin lines jagged when it is shown small.
+      context.imageSmoothingQuality = 'high';
+      // What lies past the stage's left and top edges.
+      const offX = seen.left - whole.left;
+      const offY = seen.top - whole.top;
+      const sx = Math.floor(offX / sizeX);
+      const sy = Math.floor(offY / sizeY);
+      const sw = Math.min(pic.width, Math.ceil((offX + seen.width) / sizeX)) - sx;
+      const sh = Math.min(pic.height, Math.ceil((offY + seen.height) / sizeY)) - sy;
+      context.drawImage(picture.bitmap, sx, sy, sw, sh, sx * sizeX - offX, sy * sizeY - offY, sw * sizeX, sh * sizeY);
+    }
+    notifyView();
+  }
+
+  function syncEditorState(change?: EditorChange): void {
+    const picture = editor.picture();
+    // A sideways swipe is the browser's Back, which would lose an open picture.
+    document.documentElement.style.overscrollBehaviorX = picture ? 'none' : '';
     openButton.hidden = picture !== null;
     const busy = editor.busy();
     busyLine.textContent = busy ?? '';
     busyLine.dataset.busy = busy ? 'true' : 'false';
 
+    const viewBackdrop = editor.backdrop();
+    if (viewBackdrop.kind === 'colour') {
+      canvas.style.backgroundImage = 'none';
+      canvas.style.backgroundColor = viewBackdrop.colour;
+    } else {
+      canvas.style.backgroundImage = '';
+      canvas.style.backgroundColor = '';
+    }
+
     if (picture) {
-      clearError();
+      if (change === 'open') {
+        resetGestures();
+        view = { ...view, fitted: true };
+      }
+      // A plain message goes once the picture changes; progress and backdrop changes leave it. A question stays until
+      // it is answered or another picture opens, so a job finishing can't take Open anyway away.
+      const pictureChanged = change !== 'busy' && change !== 'backdrop';
+      if (change === 'open') clearError();
+      else if (pictureChanged) clearMessage();
       fileName.textContent = picture.name;
       fileName.hidden = false;
       startCard.hidden = true;
       viewport.hidden = false;
-      redraw();
+      if (pictureChanged) redraw();
     } else {
+      resetGestures();
+      view = { scale: 1, x: 0, y: 0, fitted: true };
       fileName.textContent = '';
       fileName.hidden = true;
       viewport.hidden = true;
       startCard.hidden = false;
+      notifyView();
     }
 
     const undoStep = editor.undoName();
@@ -538,6 +804,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       activeTool = null;
     }
     panelBody.replaceChildren();
+    renewOverlay();
     panel.hidden = true;
     updateDownloadButton();
   }
@@ -564,14 +831,19 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     panel.setAttribute('aria-label', nextTool.name);
     panel.hidden = false;
 
+    const stops: (() => void)[] = (openingStops = []);
     try {
-      activeCleanup = nextTool.open(panelBody, editor);
+      // Its own overlay, not the current one: a tool that draws late, once closed, draws where nothing shows.
+      activeCleanup = nextTool.open(panelBody, toolEditor, { ...sharedView, overlay });
     } catch (error) {
       console.error('shell.tool_open_failed', { id: nextTool.id, error });
+      for (const stop of stops) stop();
+      renewOverlay();
       const failNote = document.createElement('p');
       failNote.textContent = errorMessageOf(error, 'This tool could not be opened.');
       panelBody.replaceChildren(failNote);
     }
+    openingStops = null;
 
     updateDownloadButton();
     redraw();
@@ -602,6 +874,22 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     }
   }
 
+  let copies = 0;
+  async function triggerCopy(): Promise<void> {
+    const picture = editor.picture();
+    if (!picture) return;
+    clearMessage();
+    const copy = ++copies;
+    try {
+      await copyPicture(picture);
+    } catch (error) {
+      console.error('shell.copy_failed', error);
+      // A large picture takes a while: another may be open by now, or this one copied again.
+      if (copy !== copies || editor.picture()?.bitmap !== picture.bitmap) return;
+      showError("This browser wouldn't copy the picture. Use Download instead.");
+    }
+  }
+
   // --- Event wiring ---
   const onUndoClick = () => editor.undo();
   const onRedoClick = () => editor.redo();
@@ -617,14 +905,13 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const onErrorDismissClick = () => clearError();
 
   function showOpenError(error: OpenError, file: File) {
-    const line = showError(error.message);
-    if (error.code !== 'too-large') return;
+    if (error.code !== 'too-large') return showError(error.message);
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'button button-secondary';
     retry.textContent = 'Open anyway';
     retry.addEventListener('click', () => openPicture(file, openFileAnyway));
-    line.append(' ', retry);
+    showError(error.message, retry);
   }
 
   const onFileChange = () => {
@@ -634,6 +921,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
 
   async function openPicture(file: File, open = openFile) {
+    // The person has moved on to this file: the last one's message or question is over.
     clearError();
     try {
       await open(file, editor);
@@ -643,46 +931,127 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     }
   }
 
-  const onSettingsButtonClick = () => {
-    setMenuOpen(!isMenuOpen);
+  function syncPanCursor(): void {
+    if (panId !== null) viewport.dataset.pan = 'dragging';
+    else if (spaceHeld && editor.picture()) viewport.dataset.pan = 'ready';
+    else delete viewport.dataset.pan;
+  }
+
+  function resetGestures(): void {
+    panId = null;
+    lastPan = null;
+    touches.clear();
+    pinchStart = null;
+    syncPanCursor();
+  }
+
+  const stagePoint = (event: { clientX: number; clientY: number }): Point => {
+    const rect = viewport.getBoundingClientRect();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  };
+  const pinchOf = (): Pinch | null => {
+    if (touches.size !== 2) return null;
+    const [a, b] = Array.from(touches.values()) as [Point, Point];
+    return { center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(b.x - a.x, b.y - a.y) };
   };
 
-  const onSettingsButtonKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowDown' && !isMenuOpen) {
+  // Safari doesn't heed overscroll-behavior for a trackpad's Back (WebKit bug 240183), so with a picture open no sideways
+  // swipe reaches the browser, from the panel or a dialog either. The tool bar, wider than a phone, is scrolled here.
+  window.addEventListener('wheel', (event) => {
+    if (!editor.picture() || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    if (rail.contains(event.target as Node)) rail.scrollLeft += wheelPixels(event.deltaX, event.deltaMode);
+  }, { passive: false, signal });
+  viewport.addEventListener('wheel', (event) => {
+    const now = measure();
+    if (!now) return;
+    // Even at Fit, where it does nothing: neither the page's zoom nor its scrolling is for the picture.
+    event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      zoomTo(zoomNow() * wheelZoomFactor(event.deltaY, event.deltaMode), stagePoint(event));
+    } else if (!view.fitted) {
+      const delta = { x: -wheelPixels(event.deltaX, event.deltaMode), y: -wheelPixels(event.deltaY, event.deltaMode) };
+      view = panView(view, delta, now.pic, now.stage);
+      redraw();
+    }
+  }, { passive: false, signal });
+  viewport.addEventListener('pointerdown', (event) => {
+    if (!editor.picture()) return;
+    if (event.pointerType === 'touch') {
+      touches.set(event.pointerId, stagePoint(event));
+      const pinch = pinchOf();
+      pinchStart = pinch ? { view, pinch } : null;
+      if (touches.size === 2) {
+        for (const id of touches.keys()) viewport.setPointerCapture?.(id);
+      }
+    } else if (event.button === 1 || (event.button === 0 && spaceHeld)) {
       event.preventDefault();
-      setMenuOpen(true, true);
+      panId = event.pointerId;
+      lastPan = { x: event.clientX, y: event.clientY };
+      viewport.setPointerCapture?.(event.pointerId);
+      syncPanCursor();
+    }
+  }, { signal });
+  viewport.addEventListener('pointermove', (event) => {
+    const now = measure();
+    if (!now) return;
+    const { pic, stage } = now;
+    if (event.pointerType === 'touch') {
+      if (!touches.has(event.pointerId)) return;
+      touches.set(event.pointerId, stagePoint(event));
+      const next = pinchOf();
+      if (!next || !pinchStart) return;
+      event.preventDefault();
+      view = pinchView(pinchStart.view, pinchStart.pinch, next, pic, stage, stageMargin());
+      redraw();
+    } else if (event.pointerId === panId && lastPan) {
+      view = panView(view, { x: event.clientX - lastPan.x, y: event.clientY - lastPan.y }, pic, stage);
+      lastPan = { x: event.clientX, y: event.clientY };
+      redraw();
+    }
+  }, { signal });
+  // Touch screens may have no Fit button, so pinching out to about Fit is the way back to it.
+  function snapToFit(): void {
+    const now = measure();
+    if (now && view.scale <= fitView(now.pic, now.stage, stageMargin()).scale * 1.02) resetToFit();
+  }
+  const endPointer = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') {
+      touches.delete(event.pointerId);
+      const pinched = pinchStart !== null && touches.size < 2;
+      const pinch = pinchOf();
+      pinchStart = pinch ? { view, pinch } : null;
+      if (pinched) snapToFit();
+    } else if (event.pointerId === panId) {
+      panId = null; lastPan = null; syncPanCursor();
     }
   };
-
-  const onSettingsMenuKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setMenuOpen(false);
-      settingsButton.focus();
-      return;
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      const current = menuItemButtons.indexOf(document.activeElement as HTMLButtonElement);
-      const step = event.key === 'ArrowDown' ? 1 : -1;
-      const nextIndex =
-        current === -1
-          ? 0
-          : (current + step + menuItemButtons.length) % menuItemButtons.length;
-      menuItemButtons[nextIndex]?.focus();
-    }
-  };
+  window.addEventListener('pointerup', endPointer, { signal });
+  window.addEventListener('pointercancel', endPointer, { signal });
+  window.addEventListener('keyup', (event) => {
+    if (event.code === 'Space' || event.key === ' ') { spaceHeld = false; syncPanCursor(); }
+  }, { signal });
+  window.addEventListener('blur', () => {
+    spaceHeld = false;
+    resetGestures();
+  }, { signal });
 
   const onDocumentPointerDown = (event: PointerEvent) => {
-    if (isMenuOpen && !settingsWrap.contains(event.target as Node)) {
-      setMenuOpen(false);
-    }
+    if (openMenu && !openMenu.wrap.contains(event.target as Node)) openMenu.setOpen(false);
   };
 
   const onWindowKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Escape' && isMenuOpen) {
-      setMenuOpen(false);
-      settingsButton.focus();
+    if (event.key === 'Escape' && openMenu) {
+      const button = openMenu.button;
+      openMenu.setOpen(false);
+      button.focus();
+      return;
+    }
+
+    if ((event.code === 'Space' || event.key === ' ') && !event.ctrlKey && !event.metaKey && !event.altKey
+      && editor.picture() && !isInteractiveTarget(event.target) && !isInteractiveTarget(document.activeElement)) {
+      event.preventDefault();
+      if (!spaceHeld) { spaceHeld = true; syncPanCursor(); }
       return;
     }
 
@@ -695,6 +1064,22 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       isEditingText: isEditableTarget(event.target),
     });
     if (!action) return;
+
+    if (action === 'copy') {
+      if (!editor.picture() || window.getSelection()?.toString()) return;
+      event.preventDefault();
+      if (!event.repeat) void triggerCopy();
+      return;
+    }
+    if (action.startsWith('zoom-')) {
+      if (!editor.picture()) return;
+      event.preventDefault();
+      if (action === 'zoom-in') zoomByStep(1);
+      else if (action === 'zoom-out') zoomByStep(-1);
+      else if (action === 'zoom-fit') resetToFit();
+      else if (action === 'zoom-100') zoomTo(1);
+      return;
+    }
 
     event.preventDefault();
     if (event.repeat && (action === 'open' || action === 'download')) return;
@@ -744,9 +1129,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   panelClose.addEventListener('click', onPanelCloseClick);
   errorBannerDismiss.addEventListener('click', onErrorDismissClick);
   fileInput.addEventListener('change', onFileChange);
-  settingsButton.addEventListener('click', onSettingsButtonClick);
-  settingsButton.addEventListener('keydown', onSettingsButtonKeyDown);
-  settingsMenu.addEventListener('keydown', onSettingsMenuKeyDown);
   document.addEventListener('pointerdown', onDocumentPointerDown);
   window.addEventListener('keydown', onWindowKeyDown);
   window.addEventListener('resize', onWindowResize);
@@ -755,7 +1137,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   document.documentElement.addEventListener('dragleave', onDragLeave);
   document.documentElement.addEventListener('drop', onDragFinish);
 
-  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError);
+  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, clearError);
   const stopEditor = editor.onChange(syncEditorState);
 
   const panelObserver = new MutationObserver(() => updateDownloadButton());
@@ -770,6 +1152,13 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => redraw()) : null;
   resizeObserver?.observe(viewport);
 
+  // A window dragged to a screen of another density keeps its size, so no resize says that the screen's pixels changed.
+  const watchDensity = () => {
+    const query = window.matchMedia(`(resolution: ${densityNow()}dppx)`);
+    query.addEventListener('change', () => { watchDensity(); redraw(); }, { once: true, signal });
+  };
+  watchDensity();
+
   syncStartScreen();
   syncSettingsMenu();
   syncEditorState();
@@ -777,12 +1166,21 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   return {
     selectTool,
     redraw,
+    pictureToScreen: (point) => mapPictureToScreen(drawn, point),
+    screenToPicture: (point) => mapScreenToPicture(drawn, point),
+    onViewChange(listener) {
+      viewListeners.add(listener);
+      return () => viewListeners.delete(listener);
+    },
     destroy() {
       closeActiveTool();
       stopEditor();
       stopDropAndPaste();
+      document.documentElement.style.overscrollBehaviorX = '';
       panelObserver.disconnect();
       resizeObserver?.disconnect();
+      viewAbort.abort();
+      viewListeners.clear();
       undoButton.removeEventListener('click', onUndoClick);
       redoButton.removeEventListener('click', onRedoClick);
       openButton.removeEventListener('click', onOpenClick);
@@ -790,9 +1188,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       panelClose.removeEventListener('click', onPanelCloseClick);
       errorBannerDismiss.removeEventListener('click', onErrorDismissClick);
       fileInput.removeEventListener('change', onFileChange);
-      settingsButton.removeEventListener('click', onSettingsButtonClick);
-      settingsButton.removeEventListener('keydown', onSettingsButtonKeyDown);
-      settingsMenu.removeEventListener('keydown', onSettingsMenuKeyDown);
       document.removeEventListener('pointerdown', onDocumentPointerDown);
       window.removeEventListener('keydown', onWindowKeyDown);
       window.removeEventListener('resize', onWindowResize);

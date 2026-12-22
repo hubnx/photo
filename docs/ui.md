@@ -109,7 +109,7 @@ Panels are flat, opaque and split by the shared *Line*: no cards in cards, and n
 | **Under 900** (phone, upright tablet) | Top bar, picture, then the open tool's settings **under** the picture, then the tools as one row at the bottom, icon and word, sliding sideways in editing order. Layers opens from a button in the top bar |
 | **Sideways phone** (under 500 high) | The tools row and the settings move beside the picture |
 
-- **Top bar**: hubnx Photo and the file's name at the left; undo, redo and zoom in the middle; **Download** at the right. On a phone, zoom is a pinch and the bar keeps undo, redo and Download.
+- **Top bar**: hubnx Photo and the file's name at the left; undo, redo and zoom in the middle; **Download** at the right. On a phone, zoom is a pinch and the bar keeps undo, redo and Download. At 100% each picture pixel takes one pixel of the screen, so on a sharp (Retina) screen the picture is as sharp as it can be, and smaller than on an older one.
 - **Each side folds with one press** and stays folded next time. Photopea's columns do; a box that "can't be removed" is the complaint (Photopea 10).
 - **Nothing covers the picture on a phone.** Snapseed 2: "your finger is in the way of the tool interface"; 3, 5 and 6 say its controls are too big. The settings take a third of the height at most and scroll inside.
 - **A phone's start screen** follows the shared phone layout (§2): the floating + reads *Open a picture*. Photo has no account, bell or search in release 1, so those places stay empty.

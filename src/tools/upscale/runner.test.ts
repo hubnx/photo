@@ -269,6 +269,8 @@ describe('upscale session runner', () => {
       redoName: () => null,
       setBusy: (message: string | null) => { busy = message; },
       busy: () => busy,
+      backdrop: () => ({ kind: 'checks' as const }),
+      setBackdrop: vi.fn(),
       onChange: () => () => {},
     };
 

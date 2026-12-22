@@ -1,10 +1,13 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { modelLicences } from '@hubnx/picture-models';
 import viteConfig from '../../vite.config.ts';
-import tokensCss from '../styles/tokens.css?raw';
-import pageCss from './page.css?raw';
 import { buildSitemap, FOOTER_LINKS, modelExtras, renderFooter, SITE_PAGES, SITE_URL } from './pages';
+
+// Read from disk: under vitest a `?raw` CSS import is an empty string, which every check would pass.
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const tokensCss = read('../styles/tokens.css');
+const pageCss = read('./page.css');
 
 describe('sitemap writer', () => {
   it('writes absolute URLs on https://photo.hubnx.com for / and all four site pages', () => {

@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import tokensCss from '../styles/tokens.css?raw';
-import shellCss from './shell.css?raw';
+
+// Read from disk: under vitest a `?raw` CSS import is an empty string, which every check would pass.
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const tokensCss = read('../styles/tokens.css');
+const shellCss = read('./shell.css');
 
 function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -25,5 +29,46 @@ describe('shell.css design token hygiene', () => {
     const pixelMatches = Array.from(cleanShell.matchAll(/-?\d+(?:\.\d+)?px\b/gi), (m) => m[0]);
     const disallowed = pixelMatches.filter((value) => value !== '1px' && value !== '-1px');
     expect(disallowed).toEqual([]);
+  });
+
+  it('positions the tool overlay to follow the visible picture bounds instead of filling the viewport', () => {
+    const rule = cleanShell.match(/\.shell-overlay\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(rule).not.toMatch(/\binset\s*:/);
+    expect(rule).toMatch(/\btop\s*:\s*0\b/);
+    expect(rule).toMatch(/\bleft\s*:\s*0\b/);
+    // Handles on the picture's edge stay whole: only the viewport clips, and without becoming a scroll container.
+    expect(rule).not.toMatch(/\boverflow/);
+    const viewport = cleanShell.match(/\.shell-viewport\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(viewport).toMatch(/\boverflow\s*:\s*clip\b/);
+  });
+
+  it('lets one scroll to the first line of a message taller than its banner', () => {
+    const rules = [...cleanShell.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((m) => /\.shell-error(?![\w-])/.test(m[1]!));
+    const styles = (selector: string) => rules.filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(selector)).map((m) => m[2]).join('');
+    expect(styles('.shell-error')).toMatch(/overflow-y:\s*auto/);
+    expect(styles('.shell-error')).toMatch(/align-items:\s*flex-start/);
+    expect(styles('.shell-error > *')).toMatch(/margin-block:\s*auto/);
+  });
+
+  it("lets the overlay's children take pointer events", () => {
+    expect(cleanShell).toMatch(/:where\(\.shell-overlay > \*\)\s*\{\s*pointer-events:\s*auto;/);
+  });
+
+  it('hides the zoom control only on phones: narrow under 600 px, and sideways', () => {
+    const phone = cleanShell.match(/@media \(max-width: 37\.4375rem\)\s*\{([^{}]*)\{([^{}]*)\}/);
+    expect(phone?.[1]?.trim()).toBe(".shell[data-layout='narrow'] .shell-zoom");
+    expect(phone?.[2]).toMatch(/display:\s*none/);
+    const hiding = [...cleanShell.matchAll(/([^{}]*\.shell-zoom)\s*\{[^}]*display:\s*none/g)].map((m) => m[1]!);
+    expect(hiding).toHaveLength(2);
+    expect(hiding[0]).toContain("[data-layout='sideways-phone'] .shell-zoom");
+  });
+
+  it('makes the smaller control heights 44 px for a finger in every layout', () => {
+    const coarse = stripComments(tokensCss).match(/@media \(pointer: coarse\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(coarse).toMatch(/--height-small:\s*var\(--touch\)/);
+    expect(coarse).toMatch(/--height:\s*var\(--touch\)/);
+    // Buttons and menu rows take their size from those two.
+    expect(cleanShell).toMatch(/\.button\s*\{[^}]*min-height:\s*var\(--height\)/);
+    expect(cleanShell).toMatch(/\.shell-menu-item\s*\{[^}]*min-height:\s*var\(--height-small\)/);
   });
 });

@@ -4,16 +4,37 @@
 /** A step's name, shown in the history and in Undo's hint: "Brightness +20", "Remove background". */
 export type StepName = string;
 
+/** How the picture area paints transparency behind the picture. */
+export type Backdrop = { kind: 'checks' } | { kind: 'colour'; colour: string };
+
 export interface Picture {
   bitmap: ImageBitmap;
   /** The opened file's name, kept for downloads ("beach.jpg" → "beach-no-background.png"). */
   name: string;
 }
 
+export type EditorChange = 'open' | 'commit' | 'undo' | 'redo' | 'busy' | 'backdrop';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface View {
+  /** Maps a point in picture pixels to CSS pixels on the overlay. */
+  pictureToScreen(point: Point): Point;
+  /** Maps a point in CSS pixels on the overlay to picture pixels. */
+  screenToPicture(point: Point): Point;
+  /** Called whenever zoom, pan, the picture's visible part or the screen's density changes; returns a function that stops listening. */
+  onViewChange(listener: () => void): () => void;
+  /** This tool's own, kept over the picture's area on screen; empty and taking no pointer events until it's populated. */
+  readonly overlay: HTMLElement;
+}
+
 export interface Editor {
   /** The current picture, or null before one is opened. The opened file itself is never changed. */
   picture(): Picture | null;
-  /** Opens a new picture, which clears the history. */
+  /** Opens a new picture, which clears the history. Only src/open/ calls it: there the newest file wins over a slower one. */
   open(picture: Picture): void;
   /** Replaces the picture with a tool's result as one named step that undoes. */
   commit(step: StepName, bitmap: ImageBitmap): void;
@@ -25,8 +46,11 @@ export interface Editor {
   /** Shows that work is running ("Downloading the model, 40 MB of 98 MB"); null clears it. */
   setBusy(message: string | null): void;
   busy(): string | null;
+  /** View backdrop behind transparent pixels; opening a new picture resets it to checks. */
+  backdrop(): Backdrop;
+  setBackdrop(backdrop: Backdrop): void;
   /** Called after every change above; returns a function that stops listening. */
-  onChange(listener: () => void): () => void;
+  onChange(listener: (change: EditorChange) => void): () => void;
 }
 
 export type ToolGroup = 'jobs' | 'adjust' | 'canvas';
@@ -40,5 +64,5 @@ export interface Tool {
   icon: string;
   group: ToolGroup;
   /** Draws the tool's settings into its panel; returns a function that removes them. */
-  open(panel: HTMLElement, editor: Editor): () => void;
+  open(panel: HTMLElement, editor: Editor, view: View): () => void;
 }
