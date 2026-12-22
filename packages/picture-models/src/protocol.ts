@@ -75,4 +75,5 @@ export type WorkerResponse =
   | { type: 'progress'; requestId: number; progress: Progress }
   | { type: 'backend-fallback'; backend: 'wasm'; job: Job; reason: string }
   | { type: 'result'; requestId: number; payload: WorkerResultPayload }
-  | { type: 'error'; requestId: number; code: PictureModelsErrorCode; message: string };
+  /** isSpent: no job can run in this worker any more, so the next one needs a new worker. */
+  | { type: 'error'; requestId: number; code: PictureModelsErrorCode; message: string; isSpent: boolean };

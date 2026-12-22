@@ -105,6 +105,32 @@ describe('Cache API model downloads', () => {
     expect(cache.entries.has('https://example.test/b.onnx')).toBe(false);
   });
 
+  it('takes only its own signal for a cancel: any other AbortError is a download that failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const aborted = () => { throw new DOMException('Fetch is aborted', 'AbortError'); };
+    const fetchOnce = (response: () => Response) => vi.fn(async () => response()) as unknown as typeof fetch;
+    const download = (fetchImpl: typeof fetch, cache: CacheLike | null = null, signal?: AbortSignal) =>
+      downloadCachedFile('https://example.test/c.onnx', { cache, fetchImpl, signal });
+
+    for (const failing of [
+      aborted,
+      () => new Response(new ReadableStream({ pull: aborted })),
+      () => Object.assign(new Response(null), { arrayBuffer: async () => aborted() }),
+    ]) {
+      await expect(download(fetchOnce(failing))).rejects.toMatchObject({ code: 'download-failed' });
+    }
+
+    // A cache that can't be read only means that the file is fetched again, unless the job was cancelled meanwhile.
+    const model = () => streamingResponse([new Uint8Array([0x08, 0x08, 0x12])]);
+    const unreadable = { match: async () => aborted(), put: async () => {} };
+    expect((await download(fetchOnce(model), unreadable)).fromCache).toBe(false);
+    const stop = new AbortController();
+    const cancelling = { match: async () => { stop.abort(); return aborted(); }, put: async () => {} };
+    const unused = fetchOnce(model);
+    await expect(download(unused, cancelling, stop.signal)).rejects.toMatchObject({ code: 'cancelled' });
+    expect(unused).not.toHaveBeenCalled();
+  });
+
   it('throws PictureModelsError download-failed on HTTP errors', async () => {
     const cache = fakeCache();
     const fetchImpl = vi.fn(async () => new Response('not found', { status: 404 }));

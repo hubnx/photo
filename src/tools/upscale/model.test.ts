@@ -152,6 +152,12 @@ describe('upscale error formatting', () => {
     expect(tooSmall?.message).toMatch(/too small/i);
     expect(tooSmall?.offer2x).toBe(false);
 
+    // The download went through and the job broke: no internet advice, and none of the runtime's own words.
+    expect(formatUpscaleError(new PictureModelsError('failed', 'picture-models.inference-failed: Conv'), 2)).toEqual({
+      message: "Upscaling didn't work. Try again, or open a different picture.",
+      offer2x: false,
+    });
+
     expect(formatUpscaleError(new PictureModelsError('empty-mask', 'no pixels'), 2)).toEqual({
       message: "Upscaling didn't work: no pixels",
       offer2x: false,

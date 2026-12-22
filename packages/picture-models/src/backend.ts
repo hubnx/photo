@@ -1,5 +1,5 @@
-// Backend preference and localStorage memory: WebGPU first; once a computer fails or produces a blank mask on
-// WebGPU, switch it to WASM and remember that choice in localStorage under 'picture-models:backend'.
+// Backend preference and localStorage memory: WebGPU first; a computer on which WASM did what WebGPU couldn't
+// stays on WASM, remembered in localStorage under 'picture-models:backend'.
 
 export type Backend = 'webgpu' | 'wasm';
 

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 interface MockSession {
@@ -49,11 +49,14 @@ class FakeImageData {
 }
 
 class FakeBitmap {
+  static made: FakeBitmap[] = [];
   closed = false;
   constructor(
     readonly width: number,
     readonly height: number,
-  ) {}
+  ) {
+    FakeBitmap.made.push(this);
+  }
   close(): void {
     this.closed = true;
   }
@@ -73,6 +76,10 @@ class FakeOffscreenCanvas {
   }
   transferToImageBitmap(): ImageBitmap {
     return new FakeBitmap(this.width, this.height) as unknown as ImageBitmap;
+  }
+  static encode: () => Promise<Blob> = async () => new Blob(['png']);
+  convertToBlob(): Promise<Blob> {
+    return FakeOffscreenCanvas.encode();
   }
 }
 
@@ -120,7 +127,8 @@ async function bootWorker(): Promise<WorkerHarness> {
     messages,
     send(request: WorkerRequest): Promise<WorkerResponse> {
       return new Promise((resolve) => {
-        if ('requestId' in request) {
+        // A cancel has no answer of its own: its job answers.
+        if (request.type !== 'cancel' && 'requestId' in request) {
           waiters.set(request.requestId, resolve);
         }
         messageListener?.({ data: request } as MessageEvent<WorkerRequest>);
@@ -161,24 +169,96 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     globalThis.ImageData = originalImageData;
   });
 
-  it('accepts a soft WebGPU mask whose values are all 1-127 without falling back to WASM', async () => {
-    const softProbabilities = new Float32Array(512 * 512).fill(0.2); // 0.2 * 255 = 51 (in 1..127)
-    createSessionMock.mockResolvedValueOnce(makeBgSession(softProbabilities));
+  const triedOn = () => createSessionMock.mock.calls.map(([, options]) => options.executionProviders[0]);
+  const isFallback = (message: WorkerResponse) => message.type === 'backend-fallback';
+  const removeFrom = (requestId: number) => ({
+    type: 'remove-background' as const,
+    requestId,
+    picture: new FakeBitmap(4, 4) as unknown as ImageBitmap,
+    backend: 'webgpu' as const,
+  });
 
+  it('has WASM look again at a faint WebGPU mask, and takes its answer', async () => {
+    // Gate 0: a Mac's WebGPU gave logits of -4.2 to -1.7 for a picture with a clear subject, opacities of 4 to 39.
+    const brokenWebGpu = new Float32Array(512 * 512).fill(-4.2).fill(-1.7, 1000);
+    const subject = new Float32Array(512 * 512).fill(5);
+    const smoke = new Float32Array(512 * 512).fill(0.2);
+    const opacityOf = (response: WorkerResponse) =>
+      response.type === 'result' && response.payload.kind === 'remove-background' ? response.payload.mask.values[0] : null;
+
+    createSessionMock.mockResolvedValueOnce(makeBgSession(brokenWebGpu)).mockResolvedValueOnce(makeBgSession(subject));
+    let worker = await bootWorker();
+    expect(opacityOf(await worker.send(removeFrom(1)))).toBe(253);
+    expect(worker.messages.filter(isFallback)).toHaveLength(1);
+
+    // Smoke is faint on both: a cut-out all the same, and WebGPU wasn't wrong.
+    createSessionMock.mockReset();
+    createSessionMock.mockImplementation(async () => makeBgSession(smoke));
+    worker = await bootWorker();
+    expect(opacityOf(await worker.send(removeFrom(1)))).toBe(51);
+    expect(opacityOf(await worker.send(removeFrom(2)))).toBe(51);
+    expect(worker.messages.some(isFallback)).toBe(false);
+    expect(triedOn()).toEqual(['webgpu', 'wasm', 'webgpu', 'wasm']);
+  });
+
+  it('has WASM look again when the clicks select nothing on WebGPU', async () => {
+    const tensor = (data: Float32Array, dims: number[]) => ({ type: 'float32', data, dims, dispose: vi.fn() });
+    const makeSelectSessions = (logit: number) => {
+      const encoder = makeBgSession(new Float32Array(1));
+      encoder.run = vi.fn(async () => ({ image_embeddings: tensor(new Float32Array(1), [1]) }));
+      const decoder = makeBgSession(new Float32Array(1));
+      decoder.inputNames = ['input_points', 'input_labels', 'image_embeddings'];
+      decoder.run = vi.fn(async () => ({
+        iou_scores: tensor(new Float32Array([0.5, 0.9, 0.1]), [1, 1, 3]),
+        pred_masks: tensor(new Float32Array(3 * 256 * 256).fill(logit), [1, 1, 3, 256, 256]),
+      }));
+      return [encoder, decoder];
+    };
+    const select = async (onWebGpu: number, onWasm: number) => {
+      createSessionMock.mockReset();
+      for (const session of [...makeSelectSessions(onWebGpu), ...makeSelectSessions(onWasm)]) {
+        createSessionMock.mockResolvedValueOnce(session);
+      }
+      const worker = await bootWorker();
+      const picture = new FakeBitmap(4, 4) as unknown as ImageBitmap;
+      await worker.send({ type: 'prepare-selection', requestId: 1, picture, backend: 'webgpu' });
+      const answer = await worker.send({
+        type: 'select', requestId: 2, encodingId: 1, include: [{ x: 1, y: 1 }], backend: 'webgpu',
+      });
+      return { answer, isRemembered: worker.messages.some(isFallback) };
+    };
+
+    expect(await select(-5, 5)).toMatchObject({ answer: { type: 'result' }, isRemembered: true });
+    // Nothing on either: there is nothing under those clicks, and WebGPU wasn't wrong.
+    expect(await select(-5, -5)).toMatchObject({ answer: { code: 'empty-mask' }, isRemembered: false });
+  });
+
+  it('leaves no bitmap open when the mask cannot be made into a PNG', async () => {
+    createSessionMock.mockImplementation(async () => makeBgSession(new Float32Array(512 * 512).fill(0.8)));
     const worker = await bootWorker();
-    const response = await worker.send({
-      type: 'remove-background',
-      requestId: 1,
-      picture: new FakeBitmap(4, 4) as unknown as ImageBitmap,
-      backend: 'webgpu',
-    });
+    onTestFinished(() => { FakeOffscreenCanvas.encode = async () => new Blob(['png']); });
+    FakeBitmap.made = [];
+    FakeOffscreenCanvas.encode = async () => { throw new Error('encoding failed'); };
+    expect(await worker.send({ ...removeFrom(1), encode: 'png' })).toMatchObject({ type: 'error', code: 'failed' });
+    expect(FakeBitmap.made.map(({ closed }) => closed)).toEqual([true]); // the picture it was sent
+  });
 
-    expect(response.type).toBe('result');
-    expect(worker.messages.some((message) => message.type === 'backend-fallback')).toBe(false);
-    expect(createSessionMock).toHaveBeenCalledTimes(1);
-    if (response.type === 'result' && response.payload.kind === 'remove-background') {
-      expect(response.payload.mask.values.every((value) => value === 51)).toBe(true);
-    }
+  it('never has the page remember WASM for a job that was cancelled', async () => {
+    createSessionMock.mockRejectedValueOnce(new Error('WebGPU broke'));
+    let started!: () => void;
+    const starts = new Promise<void>((resolve) => { started = resolve; });
+    let finish!: (session: MockSession) => void;
+    createSessionMock.mockImplementationOnce(() => {
+      started();
+      return new Promise((resolve) => { finish = resolve; });
+    });
+    const worker = await bootWorker();
+    const answer = worker.send({ type: 'preload', requestId: 1, jobs: ['remove-background'], backend: 'webgpu' });
+    await starts;
+    void worker.send({ type: 'cancel', requestId: 1 });
+    finish(makeBgSession(new Float32Array(512 * 512).fill(0.8)));
+    await answer;
+    expect(worker.messages.some(isFallback)).toBe(false);
   });
 
   it('falls back to WASM on WebGPU blank mask (all zeros), NaN output, or size mismatch', async () => {
@@ -229,6 +309,150 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     });
     expect(response.type).toBe('result');
     expect(worker.messages.some((message) => message.type === 'backend-fallback')).toBe(true);
+  });
+
+  it("tells a job that broke from a runtime that couldn't be fetched", async () => {
+    const answer = async (message: string, name = 'Error') => {
+      createSessionMock.mockReset();
+      createSessionMock.mockRejectedValue(new DOMException(message, name));
+      return (await bootWorker()).send(removeFrom(1));
+    };
+
+    for (const broken of [
+      'Non-zero status code returned while running Conv node',
+      "Can't create a session. ERROR_CODE: 1, ERROR_MESSAGE: Failed to fetch type shape info for the index 0",
+    ]) {
+      expect(await answer(broken)).toMatchObject({ code: 'failed', isSpent: false });
+      expect(triedOn()).toEqual(['webgpu', 'wasm']);
+    }
+    // What a lost graphics card can say: nobody cancelled the job.
+    expect(await answer('The device was lost', 'AbortError')).toMatchObject({ code: 'failed', isSpent: false });
+    expect(triedOn()).toEqual(['webgpu', 'wasm']);
+    for (const offline of [
+      'no available backend found. ERR: [wasm] TypeError: Failed to fetch dynamically imported module: /ort.mjs',
+      'no available backend found. ERR: [wasm] TypeError: error loading dynamically imported module: /ort.mjs',
+      'no available backend found. ERR: [wasm] TypeError: Importing a module script failed.',
+      'Aborted(both async and sync fetching of the wasm failed)',
+    ]) {
+      expect(await answer(offline)).toMatchObject({ code: 'download-failed' });
+      // Being offline says nothing about WebGPU.
+      expect(triedOn()).toEqual(['webgpu']);
+    }
+  });
+
+  it('gives WebGPU up only for a WASM that did better', async () => {
+    const blank = new Float32Array(512 * 512);
+    const subject = new Float32Array(512 * 512).fill(0.8);
+    createSessionMock.mockResolvedValueOnce(makeBgSession(blank)).mockResolvedValueOnce(makeBgSession(blank));
+    const worker = await bootWorker();
+
+    // A picture with no subject: both find nothing, so the next one goes to WebGPU again.
+    expect(await worker.send(removeFrom(1))).toMatchObject({ code: 'empty-mask' });
+    expect(worker.messages.some(isFallback)).toBe(false);
+    createSessionMock.mockResolvedValueOnce(makeBgSession(blank)).mockResolvedValueOnce(makeBgSession(subject));
+    expect((await worker.send(removeFrom(2))).type).toBe('result');
+    expect(worker.messages.filter(isFallback)).toHaveLength(1);
+    expect((await worker.send(removeFrom(3))).type).toBe('result');
+    expect(triedOn()).toEqual(['webgpu', 'wasm', 'webgpu', 'wasm']);
+  });
+
+  it('says it is spent when the runtime could not start, which the runtime remembers', async () => {
+    const answer = async (message: string) => {
+      createSessionMock.mockReset();
+      createSessionMock.mockRejectedValue(new Error(message));
+      return (await bootWorker()).send({ type: 'preload', requestId: 1, jobs: ['remove-background'], backend: 'wasm' });
+    };
+
+    expect(await answer('no available backend found. ERR: [wasm] TypeError: Failed to fetch')).toMatchObject({
+      code: 'download-failed',
+      isSpent: true,
+    });
+    expect(await answer('no available backend found. ERR: [wasm] RangeError: Out of memory')).toMatchObject({
+      code: 'out-of-memory',
+      isSpent: true,
+    });
+
+    downloadJobFilesMock.mockRejectedValue(new Error('Failed to fetch'));
+    // The model's own file: the runtime is well, and what is loaded for the other jobs stays.
+    expect(await answer('unused')).toMatchObject({ code: 'download-failed', isSpent: false });
+  });
+
+  it('keeps the first reason when neither WebGPU nor WASM could start', async () => {
+    createSessionMock
+      .mockRejectedValueOnce(new Error('no available backend found. ERR: [webgpu] RangeError: Out of memory'))
+      .mockRejectedValueOnce(
+        new Error("no available backend found. ERR: [wasm] Error: previous call to 'initializeWebAssembly()' failed."),
+      );
+    const worker = await bootWorker();
+
+    expect(await worker.send(removeFrom(1))).toMatchObject({ code: 'out-of-memory', isSpent: true });
+    expect(worker.messages.some(isFallback)).toBe(false);
+
+    // When the runtime had started, WASM has the last word.
+    createSessionMock
+      .mockRejectedValueOnce(new Error("Can't create a session. ERROR_CODE: 1, ERROR_MESSAGE: unknown node"))
+      .mockRejectedValueOnce(new Error('bad_alloc'));
+    expect(await (await bootWorker()).send(removeFrom(1))).toMatchObject({ code: 'out-of-memory', isSpent: false });
+  });
+
+  it('says so when the runtime could not start, also for a job that was cancelled meanwhile', async () => {
+    let worker!: WorkerHarness;
+    const cancelledWhile = async (message: string) => {
+      createSessionMock.mockReset();
+      worker = await bootWorker();
+      createSessionMock.mockImplementationOnce(async () => {
+        void worker.send({ type: 'cancel', requestId: 1 });
+        throw new Error(message);
+      });
+      return worker.send(removeFrom(1));
+    };
+
+    expect(await cancelledWhile('no available backend found. ERR: [webgpu] RangeError: Out of memory')).toMatchObject({
+      code: 'out-of-memory',
+      isSpent: true,
+    });
+    // Without WebGPU, WASM would still have started: the worker is well, and a cancelled job decides nothing for the next.
+    for (const reason of ['WebGPU is not supported in current environment', 'Failed to get GPU adapter.']) {
+      expect(await cancelledWhile(`no available backend found. ERR: [webgpu] Error: ${reason}`)).toMatchObject({
+        code: 'cancelled',
+        isSpent: false,
+      });
+      createSessionMock.mockResolvedValue(makeBgSession(new Float32Array(512 * 512).fill(0.8)));
+      expect((await worker.send(removeFrom(2))).type).toBe('result');
+      expect(triedOn()).toEqual(['webgpu', 'webgpu']);
+    }
+  });
+
+  it('says so also when the second start was never tried, but not once WASM has started', async () => {
+    const file = [new Uint8Array([0x08, 0x08, 0x12])];
+    let cancel!: () => void;
+    const answer = async () => {
+      const worker = await bootWorker();
+      cancel = () => void worker.send({ type: 'cancel', requestId: 1 });
+      return worker.send(removeFrom(1));
+    };
+    const failFirstStart = () => {
+      createSessionMock.mockReset();
+      const reason = 'no available backend found. ERR: [webgpu] RangeError: Out of memory';
+      return createSessionMock.mockRejectedValueOnce(new Error(reason));
+    };
+
+    for (const whileReadAgain of [
+      async () => { cancel(); return file; },
+      async () => { throw new Error('Failed to fetch'); },
+    ]) {
+      failFirstStart();
+      downloadJobFilesMock.mockResolvedValueOnce(file).mockImplementationOnce(whileReadAgain);
+      expect(await answer()).toMatchObject({ code: 'out-of-memory', isSpent: true });
+      expect(triedOn()).toEqual(['webgpu']);
+    }
+
+    const session = makeBgSession(new Float32Array(512 * 512).fill(0.8));
+    const run = session.run as () => Promise<unknown>;
+    session.run = vi.fn(() => { cancel(); return run(); });
+    failFirstStart().mockResolvedValueOnce(session);
+    expect(await answer()).toMatchObject({ code: 'cancelled', isSpent: false });
+    expect(triedOn()).toEqual(['webgpu', 'wasm']);
   });
 
   it('releases the SlimSAM session that succeeded when its partner fails to initialize', async () => {

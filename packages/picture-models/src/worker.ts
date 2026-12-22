@@ -20,7 +20,7 @@ import {
 import { modelSpecFor } from './models';
 import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
 import { computeTiles, UPSCALE_MODEL_FACTOR, UPSCALE_TILE_SIDE } from './tiling';
-import { isAbortError, isOutOfMemoryError, PictureModelsError, type Job, type Mask, type Point, type Progress } from './types';
+import { isFetchFailure, isOutOfMemoryError, PictureModelsError, type Job, type Mask, type Point, type Progress } from './types';
 
 const IMAGENET_MEAN = [0.485, 0.456, 0.406] as const;
 const IMAGENET_STD = [0.229, 0.224, 0.225] as const;
@@ -73,13 +73,17 @@ interface StoredEncoding {
   bitmap: ImageBitmap;
 }
 
-/** Internal marker for a WebGPU mask that came back blank, triggering one WASM retry. */
-class WebGpuBlankMaskError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'WebGpuBlankMaskError';
-  }
-}
+/** Nothing in the mask is more the subject than not. Gate 0's broken WebGPU gave opacities of 4 to 39, never plain zeros. */
+const isFaintMask = (mask: Mask): boolean => isBlankMask(mask.values, 127);
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * ONNX Runtime's words when it couldn't start, its own file not arriving included. It never tries again by itself, so its
+ * worker is spent. A computer without WebGPU is another matter: there WASM still starts.
+ */
+const couldNotStart = (message: string): boolean =>
+  message.includes('no available backend found') && !/WebGPU is not supported|Failed to get GPU adapter/.test(message);
 
 const workerScope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -313,37 +317,54 @@ if (!workerScope.name?.startsWith('em-pthread')) {
   };
 
   const shouldFallbackToWasm = (error: unknown): boolean => {
-    if (error instanceof WebGpuBlankMaskError) return true;
-    if (isAbortError(error)) return false;
     if (error instanceof PictureModelsError) {
-      return error.code !== 'cancelled' && error.code !== 'download-failed' && error.code !== 'picture-too-small' && error.code !== 'empty-mask';
+      return error.code !== 'cancelled' && error.code !== 'download-failed' && error.code !== 'picture-too-small';
     }
-    return true;
+    // Being offline says nothing about WebGPU, and the fallback is remembered: every later job would be slow.
+    return !isFetchFailure(messageOf(error));
   };
 
+  /** Runs a job on WebGPU, and again on WASM when that broke or gave a result that `looksWrong`. WASM's answer counts. */
   const runWithBackendFallback = async <T>(
     job: Job,
     requestedBackend: Backend,
     signal: AbortSignal,
     runner: (backend: Backend) => Promise<T>,
+    looksWrong: (result: T) => boolean = () => false,
   ): Promise<T> => {
-    const initialBackend: Backend = forcedWasm || requestedBackend === 'wasm' ? 'wasm' : 'webgpu';
-    if (initialBackend === 'wasm') {
-      return runner('wasm');
-    }
+    if (forcedWasm || requestedBackend === 'wasm') return runner('wasm');
 
+    let failure: unknown;
     try {
-      return await runner('webgpu');
+      const result = await runner('webgpu');
+      if (!looksWrong(result)) return result;
+      failure = new Error(`picture-models.${job}: WebGPU found nothing clear`);
     } catch (error) {
       if (!shouldFallbackToWasm(error)) throw error;
-      const reason = error instanceof Error ? error.message : String(error);
-      console.warn('picture-models.webgpu-fallback', { job, reason });
-      forcedWasm = true;
-      await releaseAllSessions(true);
-      post({ type: 'backend-fallback', backend: 'wasm', job, reason });
-      checkAborted(signal);
-      return runner('wasm');
+      failure = error;
     }
+    const reason = messageOf(failure);
+    // The page has to hear of a runtime that couldn't start, also when nobody waits for this job any more.
+    if (signal.aborted && couldNotStart(reason)) throw failure;
+    checkAborted(signal);
+
+    console.warn('picture-models.webgpu-fallback', { job, reason });
+    forcedWasm = true;
+    await releaseAllSessions(true);
+    let result: T;
+    try {
+      result = await runner('wasm');
+    } catch (error) {
+      // The runtime couldn't start, and no session since shows that WASM can: its start only repeats the first
+      // failure, or the job ended before it.
+      if (couldNotStart(reason) && sessions.size === 0) throw failure;
+      throw error;
+    }
+    // WASM finds nothing clear either, so WebGPU wasn't wrong.
+    if (looksWrong(result)) forcedWasm = false;
+    // The page remembers this for good, so it waits until WASM has done what WebGPU couldn't, for a job still wanted.
+    else if (!signal.aborted) post({ type: 'backend-fallback', backend: 'wasm', job, reason });
+    return result;
   };
 
   const runRemoveBackground = async (
@@ -395,22 +416,18 @@ if (!workerScope.name?.startsWith('em-pthread')) {
           throw new Error('picture-models.remove-background: model output was broken (NaN or size mismatch)');
         }
         const modelMask = outputToOpacityMask(outputValues);
-        const sized = resizeMask({ width: BIREFNET_SIDE, height: BIREFNET_SIDE, values: modelMask }, width, height);
-
-        if (isBlankMask(sized.values, 0)) {
-          if (backend === 'webgpu') {
-            throw new WebGpuBlankMaskError('picture-models.remove-background: WebGPU returned a blank mask');
-          }
-          throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
-        }
-        return sized;
+        return resizeMask({ width: BIREFNET_SIDE, height: BIREFNET_SIDE, values: modelMask }, width, height);
       } finally {
         inputTensor.dispose();
         if (results) disposeTensorMap(results);
       }
-    });
+    }, isFaintMask);
 
     checkAborted(signal);
+    // A faint mask that WASM stands by is a cut-out: smoke, or glass.
+    if (isBlankMask(mask.values)) {
+      throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
+    }
 
     const pictureCanvas = new OffscreenCanvas(width, height);
     const pictureContext = getContext2d(pictureCanvas);
@@ -423,8 +440,9 @@ if (!workerScope.name?.startsWith('em-pthread')) {
       pixels[index * 4 + 3] = sourceAlpha === 255 ? maskValue : Math.round((sourceAlpha * maskValue) / 255);
     }
 
-    const { bitmap: cutout, png } = await imageDataToBitmap(cutoutData, encode);
     const finalMask: Mask = encode === 'png' ? { ...mask, png: await encodeMaskToPng(mask) } : mask;
+    // Last, since nobody would close it if a step after it failed.
+    const { bitmap: cutout, png } = await imageDataToBitmap(cutoutData, encode);
     return {
       payload: png
         ? { kind: 'remove-background', cutout, mask: finalMask, png }
@@ -595,22 +613,16 @@ if (!workerScope.name?.startsWith('em-pthread')) {
           width: visibleWidth,
           height: visibleHeight,
         });
-        const mask = thresholdMask(resized, 127);
-
-        if (isBlankMask(mask.values, 0)) {
-          if (backend === 'webgpu') {
-            throw new WebGpuBlankMaskError('picture-models.select: WebGPU returned a blank mask');
-          }
-          throw new PictureModelsError('empty-mask', 'picture-models.select: no object matched those clicks');
-        }
-
-        return { mask, confidence: Number(scores[bestIndex] ?? 0) };
+        return { mask: thresholdMask(resized, 127), confidence: Number(scores[bestIndex] ?? 0) };
       } finally {
         pointsTensor.dispose();
         labelsTensor.dispose();
         if (results) disposeTensorMap(results);
       }
-    });
+    }, ({ mask }) => isFaintMask(mask));
+    if (isBlankMask(decoded.mask.values)) {
+      throw new PictureModelsError('empty-mask', 'picture-models.select: no object matched those clicks');
+    }
 
     const png = entry.encode === 'png' ? await encodeMaskToPng(decoded.mask) : undefined;
     const finalMask: Mask = png ? { ...decoded.mask, png } : decoded.mask;
@@ -885,15 +897,14 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     if (error instanceof PictureModelsError) {
       return { code: error.code, message: error.message };
     }
-    if (isAbortError(error)) {
-      return { code: 'cancelled', message: 'picture-models.cancelled: job was cancelled' };
-    }
+    const detail = messageOf(error);
     if (isOutOfMemoryError(error)) {
-      const detail = error instanceof Error ? error.message : String(error);
       return { code: 'out-of-memory', message: `picture-models.out-of-memory: ${detail}` };
     }
-    const detail = error instanceof Error ? error.message : String(error);
-    return { code: 'download-failed', message: `picture-models.inference-failed: ${detail}` };
+    return {
+      code: isFetchFailure(detail) ? 'download-failed' : 'failed',
+      message: `picture-models.inference-failed: ${detail}`,
+    };
   };
 
   const handleQueuedRequest = async (request: Exclude<WorkerRequest, { type: 'cancel' | 'close-selection' }>): Promise<void> => {
@@ -987,7 +998,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
       post({ type: 'result', requestId: request.requestId, payload: outcome.payload }, outcome.transfer);
     } catch (error) {
       const wire = toWireError(error);
-      post({ type: 'error', requestId: request.requestId, code: wire.code, message: wire.message });
+      post({ type: 'error', requestId: request.requestId, ...wire, isSpent: couldNotStart(wire.message) });
     } finally {
       activeControllers.delete(request.requestId);
     }

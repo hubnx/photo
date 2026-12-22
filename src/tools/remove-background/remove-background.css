@@ -1,0 +1,284 @@
+/* Remove background tool panel styles (docs/ui.md §2–5, §8).
+   Uses only tokens from src/styles/tokens.css and rem units (1px allowed for hairlines). */
+
+.rb-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  flex: 1 0 auto;
+  min-height: 100%;
+}
+
+.rb-intro,
+.rb-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--size-12);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.rb-label {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--size-13);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+/* 4-way segmented choice for edge-checking backdrop (§5: all visible, one press) */
+.rb-segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  padding: var(--space-4);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.rb-segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--height-small);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  font: 400 var(--size-14) / 1.25 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.rb-segment:not([aria-checked='true']):hover {
+  background: var(--surface);
+}
+
+.rb-segment[aria-checked='true'] {
+  background: var(--selected);
+  color: var(--accent-ink);
+  font-weight: 500;
+}
+
+/* Custom backdrop color picker row */
+.rb-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-height: var(--height);
+  padding: var(--space-4) var(--space-8);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.rb-color-label {
+  color: var(--ink);
+  font-size: var(--size-13);
+}
+
+.rb-color-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.rb-color-value {
+  color: var(--muted);
+  font-size: var(--size-12);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+}
+
+.rb-color-input {
+  width: var(--height-small);
+  height: var(--height-small);
+  padding: var(--space-4);
+  border: 1px solid var(--field-edge);
+  border-radius: var(--radius);
+  background: var(--page);
+  cursor: pointer;
+}
+
+/* Progress display while running (§8) */
+.rb-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.rb-progress-text {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--size-14);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb-progress-track {
+  position: relative;
+  width: 100%;
+  height: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+}
+
+.rb-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  transition: width 150ms ease;
+}
+
+.rb-progress-fill[data-indeterminate='true'] {
+  width: 40%;
+  animation: rb-indeterminate 1.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-progress-fill[data-indeterminate='true'] {
+    width: 100%;
+    animation: none;
+  }
+}
+
+@keyframes rb-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+/* Error and confirmation messages (§2: icon + words, never color alone) */
+.rb-error,
+.rb-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--size-14);
+  line-height: 1.5;
+}
+
+.rb-error {
+  color: var(--wrong);
+}
+
+.rb-status {
+  color: var(--success);
+}
+
+.rb-error svg,
+.rb-status svg {
+  width: 1rem;
+  height: 1rem;
+  margin-top: var(--space-4);
+  flex-shrink: 0;
+}
+
+.rb-error-copy,
+.rb-status-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rb-error-cause {
+  font-weight: 500;
+}
+
+.rb-error-fix {
+  color: var(--ink);
+}
+
+.rb-batch-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+/* Panel foot: Remove background / Cancel sticks to the foot, above phone safe area (§4, §5) */
+.rb-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin-top: auto;
+  margin-inline: calc(-1 * var(--space-16));
+  margin-bottom: calc(-1 * var(--space-16));
+  padding: var(--space-12) var(--space-16) calc(var(--space-16) + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.rb-run,
+.rb-cancel {
+  width: 100%;
+  min-height: var(--height-main);
+}
+
+/* Outranks the shell's narrow-layout .button rule, which would make these 44 px. */
+.shell[data-layout] .button.rb-run,
+.shell[data-layout] .button.rb-cancel {
+  min-height: var(--height-main);
+}
+
+.rb-divider {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+
+.rb-batch {
+  width: 100%;
+  min-height: var(--height);
+}
+
+.rb-batch svg {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+}
+
+/* Touch targets on narrow screens and sideways phones (§4, §6) */
+.shell[data-layout='narrow'] .rb-segment,
+.shell[data-layout='sideways-phone'] .rb-segment {
+  min-height: var(--touch);
+}
+
+.shell[data-layout='narrow'] .rb-color-input,
+.shell[data-layout='sideways-phone'] .rb-color-input {
+  width: var(--touch);
+  height: var(--touch);
+}
+
+/* A short phone panel: less space around the button. The tools row under it already clears the safe area. */
+.shell[data-layout='narrow'] .rb-foot {
+  padding-block: var(--space-8);
+}

@@ -78,6 +78,12 @@ class FakeWorker {
     }
   }
 
+  fail(message?: string): void {
+    for (const listener of this.listeners.get('error') ?? []) {
+      listener({ message });
+    }
+  }
+
   terminate(): void {
     this.terminated = true;
   }
@@ -140,7 +146,8 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
   });
 
   it('wraps bitmap clone failures as PictureModelsError out-of-memory with cause', async () => {
-    const cloneError = new DOMException('Could not allocate bitmap', 'InvalidStateError');
+    // An AbortError too: nobody cancelled this job.
+    const cloneError = new DOMException('Could not allocate bitmap', 'AbortError');
     globalThis.createImageBitmap = vi.fn(async () => {
       throw cloneError;
     }) as unknown as typeof createImageBitmap;
@@ -154,8 +161,8 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     expect(FakeWorker.instances).toHaveLength(0);
   });
 
-  it('wraps worker startup failures as PictureModelsError download-failed (or out-of-memory) with cause', async () => {
-    const startError = new Error('module worker script failed to load');
+  it('says failed, or out-of-memory, with the cause, when the browser refuses to start the worker', async () => {
+    const startError = new Error('Refused to create a worker');
     const createdCopies: FakeBitmap[] = [];
     globalThis.createImageBitmap = vi.fn(async (source: ImageBitmapSource) => {
       const copy = new FakeBitmap((source as FakeBitmap).width, (source as FakeBitmap).height);
@@ -173,7 +180,8 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     const caught = await removeBackground(picture).catch((error: unknown) => error);
 
     expect(caught).toBeInstanceOf(PictureModelsError);
-    expect((caught as PictureModelsError).code).toBe('download-failed');
+    // Nothing was fetched yet: a script that doesn't load says so later, by an error event.
+    expect((caught as PictureModelsError).code).toBe('failed');
     expect((caught as PictureModelsError).cause).toBe(startError);
     expect(createdCopies[0]?.closed).toBe(true);
 
@@ -188,6 +196,98 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     expect(oomCaught).toBeInstanceOf(PictureModelsError);
     expect((oomCaught as PictureModelsError).code).toBe('out-of-memory');
     expect((oomCaught as PictureModelsError).cause).toBe(oomError);
+  });
+
+  it('tells a worker that crashed from one whose script never loaded', async ({ onTestFinished }) => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => quiet.mockRestore());
+    const failWith = async (message?: string) => {
+      const started = FakeWorker.instances.length;
+      const caught = removeBackground(new FakeBitmap(4, 4) as unknown as ImageBitmap).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(FakeWorker.instances[started]?.posted).toHaveLength(1));
+      FakeWorker.instances[started]!.fail(message);
+      return caught;
+    };
+
+    expect(await failWith('Uncaught TypeError: x is undefined')).toMatchObject({ code: 'failed' });
+    // A script that doesn't load fires an error with no message.
+    expect(await failWith()).toMatchObject({ code: 'download-failed' });
+  });
+
+  it('starts a new worker after one that is spent, and fails what still waited in it', async () => {
+    globalThis.Worker = class SilentWorker extends FakeWorker {
+      constructor() {
+        super();
+        this.onRequest = () => {};
+      }
+    } as unknown as typeof Worker;
+    const picture = new FakeBitmap(4, 4) as unknown as ImageBitmap;
+    const spend = (worker: FakeWorker) =>
+      worker.emit({ type: 'error', requestId: 1e6, code: 'download-failed', message: 'no runtime', isSpent: true });
+    const stop = new AbortController();
+    const cancelled = removeBackground(picture, { signal: stop.signal }).catch((error: unknown) => error);
+    const waiting = removeBackground(picture).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(FakeWorker.instances[0]?.posted).toHaveLength(2));
+    stop.abort();
+
+    // Even when the job that found out was cancelled meanwhile.
+    spend(FakeWorker.instances[0]!);
+    expect(await cancelled).toMatchObject({ code: 'cancelled' });
+    expect(await waiting).toMatchObject({ code: 'download-failed' });
+    expect(FakeWorker.instances[0]!.terminated).toBe(true);
+
+    globalThis.Worker = FakeWorker as unknown as typeof Worker;
+    await preload(['remove-background']);
+    expect(FakeWorker.instances).toHaveLength(2);
+  });
+
+  it('closes the copy of a job cancelled after copying and before sending', async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const copy = new FakeBitmap(4, 4);
+    globalThis.createImageBitmap = vi.fn(async () => copy) as unknown as typeof createImageBitmap;
+    const stop = new AbortController();
+    // The saved backend is read in between.
+    vi.stubGlobal('localStorage', { getItem: () => { stop.abort(); return null; } });
+
+    const picture = new FakeBitmap(4, 4) as unknown as ImageBitmap;
+    await expect(removeBackground(picture, { signal: stop.signal })).rejects.toMatchObject({ code: 'cancelled' });
+    expect(copy.closed).toBe(true);
+    expect(FakeWorker.instances).toHaveLength(0);
+  });
+
+  it('frees what a cancelled job still brings: its bitmap here, its selection in the worker', async () => {
+    globalThis.Worker = class SlowWorker extends FakeWorker {
+      constructor() {
+        super();
+        this.onRequest = (self, request) => {
+          if (request.type !== 'release') return;
+          const { requestId } = request;
+          queueMicrotask(() => self.emit({ type: 'result', requestId, payload: { kind: 'release', remainingCount: 0 } }));
+        };
+      }
+    } as unknown as typeof Worker;
+    const picture = new FakeBitmap(4, 4) as unknown as ImageBitmap;
+    const stop = new AbortController();
+    const cancelled = [removeBackground, prepareSelection].map((job) =>
+      job(picture, { signal: stop.signal }).catch((error: unknown) => error),
+    );
+    await vi.waitFor(() => expect(FakeWorker.instances[0]?.posted).toHaveLength(2));
+    const slow = FakeWorker.instances[0]!;
+    const [cutting, selecting] = slow.posted.map(({ request }) => (request as { requestId: number }).requestId);
+    stop.abort();
+    expect(await Promise.all(cancelled)).toMatchObject([{ code: 'cancelled' }, { code: 'cancelled' }]);
+
+    // Both had finished in the worker before the cancel reached it.
+    const cutout = new FakeBitmap(4, 4);
+    const mask = { width: 4, height: 4, values: new Uint8ClampedArray(16) };
+    slow.emit({
+      type: 'result',
+      requestId: cutting!,
+      payload: { kind: 'remove-background', cutout: cutout as unknown as ImageBitmap, mask },
+    });
+    slow.emit({ type: 'result', requestId: selecting!, payload: { kind: 'prepare-selection', encodingId: 7 } });
+    expect(cutout.closed).toBe(true);
+    expect(slow.posted.at(-1)!.request).toEqual({ type: 'close-selection', encodingId: 7 });
   });
 
   it('sends the brush mask to the worker and transfers its buffer without scanning pixels on the main thread', async () => {
@@ -205,6 +305,7 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
                 requestId: request.requestId,
                 code: 'empty-mask',
                 message: 'picture-models.remove-object: brushed mask is empty',
+                isSpent: false,
               });
             } else if (request.type === 'release') {
               selfWorker.emit({

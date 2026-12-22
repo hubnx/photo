@@ -9,7 +9,7 @@ The one package hubnx Photo and hubnx Design call for the jobs that run on a mod
 - **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background, the selection for a click, and the brushed area for removing an object. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. Design keeps the original picture plus the mask, so nothing is lost (asked 2026-11-21), and Photo's edge brush edits the same mask.
 - **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start).
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). Design stores pictures and masks as files, and encoding a 12-megapixel PNG on the editor's thread would freeze it for about a second.
-- **WebGPU first, checked; WASM otherwise.** A blank or broken result on WebGPU sends that computer to WASM, remembered (Gate 0: this Mac's AMD GPU gives blank masks). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
+- **WebGPU first, checked; WASM otherwise.** A broken result on WebGPU, or a mask with nothing over half opaque, is run again on WASM, whose answer counts; when WASM does better, that computer stays on WASM, remembered (Gate 0: this Mac's AMD GPU gives masks of 4 to 39 out of 255). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
 - **Licences come from the package**: `modelLicences()` returns each model's name, licence and text for the `/licenses/` page.
 - **Loud failures**: every error is a `PictureModelsError` with a `code` an app can show a message for, and an event name for the logs.
 
@@ -44,7 +44,9 @@ export function release(jobs?: Job[]): Promise<void>; // all jobs when left out;
 export function modelLicences(): readonly { model: string; licence: string; text: string; source: string }[];
 
 export class PictureModelsError extends Error {
-  code: 'download-failed' | 'out-of-memory' | 'picture-too-small' | 'empty-mask' | 'cancelled';
+  // 'download-failed': something couldn't be fetched, so going online helps. 'failed': the job itself broke.
+  // 'cancelled': the job's own signal was aborted, or its selection was closed; never an AbortError of the browser's.
+  code: 'download-failed' | 'failed' | 'out-of-memory' | 'picture-too-small' | 'empty-mask' | 'cancelled';
 }
 ```
 

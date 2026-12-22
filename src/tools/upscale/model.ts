@@ -170,6 +170,8 @@ export function formatUpscaleError(error: unknown, factor: UpscaleFactor): Upsca
           message: 'This picture is too small to upscale. Open a larger picture and try again.',
           offer2x: false,
         };
+      case 'failed':
+        return { message: "Upscaling didn't work. Try again, or open a different picture.", offer2x: false };
       default:
         break;
     }

@@ -40,6 +40,7 @@ export type ModelLicence = {
 
 export type PictureModelsErrorCode =
   | 'download-failed'
+  | 'failed'
   | 'out-of-memory'
   | 'picture-too-small'
   | 'empty-mask'
@@ -67,8 +68,11 @@ export function isOutOfMemoryError(error: unknown): boolean {
   );
 }
 
-export function isAbortError(error: unknown): boolean {
-  if (error instanceof PictureModelsError && error.code === 'cancelled') return true;
-  if (error instanceof DOMException && error.name === 'AbortError') return true;
-  return error instanceof Error && error.name === 'AbortError';
+/** True when a message says something couldn't be fetched, in Chrome's, Firefox's, Safari's or the runtime's words. */
+export function isFetchFailure(message: string): boolean {
+  // Once it runs, the runtime's errors carry a code, and "Failed to fetch type shape info" is one of them.
+  if (message.includes('ERROR_CODE:')) return false;
+  return /failed to fetch|networkerror|load failed|module script failed|loading dynamically imported module|wasm binary file|fetching of the wasm/i.test(
+    message,
+  );
 }

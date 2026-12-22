@@ -6,7 +6,6 @@ import { readPreferredBackend, rememberWasmFallback } from './backend';
 import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
 import { UPSCALE_TILE_SIDE } from './tiling';
 import {
-  isAbortError,
   isOutOfMemoryError,
   PictureModelsError,
   type Job,
@@ -43,6 +42,21 @@ function rejectAllPending(error: PictureModelsError): void {
   }
 }
 
+function closeBitmaps(items: readonly unknown[]): void {
+  if (typeof ImageBitmap === 'undefined') return;
+  for (const item of items) {
+    if (item instanceof ImageBitmap) item.close();
+  }
+}
+
+/** Frees what a job brought that was cancelled just as it finished: nobody is waiting for its result. */
+function discardResult(from: Worker, payload: WorkerResultPayload): void {
+  closeBitmaps(Object.values(payload));
+  if (payload.kind === 'prepare-selection') {
+    from.postMessage({ type: 'close-selection', encodingId: payload.encodingId } satisfies WorkerRequest);
+  }
+}
+
 function ensureWorker(): Worker {
   if (worker) return worker;
 
@@ -51,7 +65,7 @@ function ensureWorker(): Worker {
     created = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
   } catch (error) {
     throw new PictureModelsError(
-      isOutOfMemoryError(error) ? 'out-of-memory' : 'download-failed',
+      isOutOfMemoryError(error) ? 'out-of-memory' : 'failed',
       `picture-models.worker-start-failed: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },
     );
@@ -65,8 +79,17 @@ function ensureWorker(): Worker {
       return;
     }
 
+    if (message.type === 'error' && message.isSpent) {
+      terminateWorker();
+      rejectAllPending(new PictureModelsError(message.code, message.message));
+      return;
+    }
+
     const entry = pending.get(message.requestId);
-    if (!entry) return;
+    if (!entry) {
+      if (message.type === 'result') discardResult(created, message.payload);
+      return;
+    }
 
     if (message.type === 'progress') {
       entry.onProgress?.(message.progress);
@@ -87,7 +110,8 @@ function ensureWorker(): Worker {
   created.addEventListener('error', (event: ErrorEvent) => {
     const detail = event.message || 'worker crashed unexpectedly';
     console.error('picture-models.worker-error', { detail });
-    const code = isOutOfMemoryError(detail) ? 'out-of-memory' : 'download-failed';
+    // A worker whose script didn't load says nothing; one that crashed says why.
+    const code = isOutOfMemoryError(detail) ? 'out-of-memory' : event.message ? 'failed' : 'download-failed';
     terminateWorker();
     rejectAllPending(new PictureModelsError(code, `picture-models.worker-error: ${detail}`, { cause: event }));
   });
@@ -117,7 +141,7 @@ async function cloneBitmapForTransfer(picture: ImageBitmap, signal?: AbortSignal
   try {
     copy = await createImageBitmap(picture);
   } catch (error) {
-    if (signal?.aborted || isAbortError(error)) {
+    if (signal?.aborted) {
       throw new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled', { cause: error });
     }
     throw new PictureModelsError(
@@ -133,24 +157,16 @@ async function cloneBitmapForTransfer(picture: ImageBitmap, signal?: AbortSignal
   return copy;
 }
 
-function closeTransferredBitmaps(transfer: readonly Transferable[]): void {
-  if (typeof ImageBitmap === 'undefined') return;
-  for (const item of transfer) {
-    if (item instanceof ImageBitmap) item.close();
-  }
-}
-
 function sendRequest(
   buildRequest: (requestId: number) => { request: WorkerRequest; transfer?: Transferable[] },
   options?: Pick<JobOptions, 'onProgress' | 'signal'>,
 ): Promise<WorkerResultPayload> {
-  checkSignalNotAborted(options?.signal);
-
   let activeWorker: Worker;
   try {
+    checkSignalNotAborted(options?.signal);
     activeWorker = ensureWorker();
   } catch (error) {
-    closeTransferredBitmaps(buildRequest(0).transfer ?? []);
+    closeBitmaps(buildRequest(0).transfer ?? []);
     throw error;
   }
   const requestId = nextRequestId++;
@@ -180,10 +196,10 @@ function sendRequest(
     } catch (error) {
       pending.delete(requestId);
       entry.cleanupAbort?.();
-      closeTransferredBitmaps(transfer);
+      closeBitmaps(transfer);
       reject(
         new PictureModelsError(
-          isOutOfMemoryError(error) ? 'out-of-memory' : 'download-failed',
+          isOutOfMemoryError(error) ? 'out-of-memory' : 'failed',
           `picture-models.post-failed: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error },
         ),
@@ -218,7 +234,7 @@ export async function removeBackground(
   );
 
   if (payload.kind !== 'remove-background') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected remove-background response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected remove-background response');
   }
   return payload.png
     ? { cutout: payload.cutout, mask: payload.mask, png: payload.png }
@@ -248,7 +264,7 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
   );
 
   if (payload.kind !== 'prepare-selection') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected prepare-selection response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected prepare-selection response');
   }
 
   const { encodingId } = payload;
@@ -278,7 +294,7 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
       }));
 
       if (result.kind !== 'select') {
-        throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected select response');
+        throw new PictureModelsError('failed', 'picture-models.protocol: unexpected select response');
       }
       return result.png
         ? { mask: result.mask, confidence: result.confidence, png: result.png }
@@ -337,7 +353,7 @@ export async function removeObject(
   );
 
   if (payload.kind !== 'remove-object') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected remove-object response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected remove-object response');
   }
   return payload.png ? { filled: payload.filled, png: payload.png } : { filled: payload.filled };
 }
@@ -373,7 +389,7 @@ export async function upscale(
   );
 
   if (payload.kind !== 'upscale') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected upscale response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected upscale response');
   }
   return payload.png ? { upscaled: payload.upscaled, png: payload.png } : { upscaled: payload.upscaled };
 }
@@ -396,7 +412,7 @@ export async function preload(jobs: Job[], options?: JobOptions): Promise<void> 
   );
 
   if (payload.kind !== 'preload') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected preload response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected preload response');
   }
 }
 
@@ -412,7 +428,7 @@ export async function release(jobs?: Job[]): Promise<void> {
   }));
 
   if (payload.kind !== 'release') {
-    throw new PictureModelsError('download-failed', 'picture-models.protocol: unexpected release response');
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected release response');
   }
 
   if (payload.remainingCount === 0 && pending.size === 0) {

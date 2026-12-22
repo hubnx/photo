@@ -1,6 +1,6 @@
 // Model file downloads through the Cache API ('picture-models-v1') with streaming progress and AbortSignal cancelling.
 
-import { isAbortError, PictureModelsError } from './types';
+import { PictureModelsError } from './types';
 
 export const MODEL_CACHE_NAME = 'picture-models-v1';
 
@@ -105,7 +105,7 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
         }
       }
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      throwIfAborted(signal);
       console.warn('picture-models.cache-read-failed', { url, error });
     }
   }
@@ -114,7 +114,7 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
   try {
     response = await fetchImpl(url, { signal });
   } catch (error) {
-    if (signal?.aborted || isAbortError(error)) {
+    if (signal?.aborted) {
       throw new PictureModelsError('cancelled', 'picture-models.download-cancelled: model download was cancelled', {
         cause: error,
       });
@@ -167,7 +167,7 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
       }
       throwIfAborted(signal);
     } catch (error) {
-      if (signal?.aborted || isAbortError(error)) {
+      if (signal?.aborted) {
         throw new PictureModelsError('cancelled', 'picture-models.download-cancelled: model download was cancelled', {
           cause: error,
         });
@@ -190,7 +190,7 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
       bytes = new Uint8Array(buffer);
       onProgress?.(bytes.byteLength, totalBytes ?? bytes.byteLength);
     } catch (error) {
-      if (signal?.aborted || isAbortError(error)) {
+      if (signal?.aborted) {
         throw new PictureModelsError('cancelled', 'picture-models.download-cancelled: model download was cancelled', {
           cause: error,
         });
