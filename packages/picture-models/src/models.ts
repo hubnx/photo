@@ -131,7 +131,9 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
       },
       {
         role: 'external-data',
-        externalDataName: 'model.data',
+        // The name model.onnx itself gives its weights' file (its tensors' `location`), whatever URL serves them:
+        // onnxruntime finds the bytes by this name, and 'model.data' failed to load (found 12-21 by reading the file).
+        externalDataName: 'real_esrgan_general_x4v3.data',
         url: `${UPSCALE_MODEL_BASE_PATH}/model.data`,
         expectedBytes: 4_836_096,
       },

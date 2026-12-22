@@ -62,7 +62,7 @@ describe('model URL pinning', () => {
     expect(upscale.files).toHaveLength(2);
     expect(upscale.files[0]!.url).toBe(`/models/real-esrgan-general-x4v3-${upscale.revision}/model.onnx`);
     expect(upscale.files[1]!.url).toBe(`/models/real-esrgan-general-x4v3-${upscale.revision}/model.data`);
-    expect(upscale.files[1]!.externalDataName).toBe('model.data');
+    expect(upscale.files[1]!.externalDataName).toBe('real_esrgan_general_x4v3.data');
   });
 });
 
