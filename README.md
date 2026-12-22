@@ -1,6 +1,6 @@
 # hubnx Photo
 
-A free photo editor in your browser. Remove a background, remove an object, select by clicking, upscale, and resize for every platform at once, on your own computer, with no account and nothing uploaded.
+A free photo editor in your browser. Upscale a photo, resize it to any size or for every platform at once, and download it as PNG, JPG, WebP or PSD, on your own computer, with no account and nothing uploaded.
 
 Not released yet. It will live at photo.hubnx.com.
 
