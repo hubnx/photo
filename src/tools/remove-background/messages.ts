@@ -1,4 +1,4 @@
-import { PictureModelsError, type Progress } from '@hubnx/picture-models';
+import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
 
 /** History step name committed when removing the background. */
 export const STEP_NAME = 'Remove background';
@@ -79,7 +79,7 @@ export class ZipError extends Error {
 }
 
 export function isDownloadFailure(error: unknown): boolean {
-  return error instanceof PictureModelsError && error.code === 'download-failed';
+  return error instanceof PictureModelsError && error.code === 'download-failed' && !modelsAreBundled();
 }
 
 /**
@@ -99,6 +99,7 @@ export function describeError(error: unknown, pictures = 1): ErrorDescription {
   if (error instanceof PictureModelsError) {
     switch (error.code) {
       case 'download-failed':
+        if (!isDownloadFailure(error)) break;
         return pair(
           `Removing a background needs one download first (${DOWNLOAD_SIZE_MB} MB).`,
           'Connect to the internet and try again.',

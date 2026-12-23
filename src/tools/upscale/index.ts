@@ -1,5 +1,6 @@
 import '../controls.css';
 import './upscale.css';
+import { modelsAreBundled } from '@hubnx/picture-models';
 import { CircleAlert, TriangleAlert, createElement, type IconNode } from 'lucide';
 import type { Editor, Tool } from '../../core/types';
 import {
@@ -213,7 +214,7 @@ export function createUpscaleTool(options: UpscaleToolOptions = {}): Tool {
 
         intro.hidden = state.hasDownloaded;
         emptyNote.hidden = picture !== null;
-        downloadNote.hidden = state.hasDownloaded;
+        downloadNote.hidden = modelsAreBundled() || state.hasDownloaded;
 
         for (const candidate of UPSCALE_FACTORS) {
           const button = segmentButtons.get(candidate)!;

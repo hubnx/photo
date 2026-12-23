@@ -1,4 +1,5 @@
 import { PictureModelsError, type Progress } from '@hubnx/picture-models';
+import * as models from '@hubnx/picture-models';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeElement } from '../../../tests/helpers/fake-element';
 import { count } from '../../core/count';
@@ -44,6 +45,17 @@ const subject = { x: 1, y: 0, width: 2, height: 3 };
 
 beforeEach(() => { vi.clearAllMocks(); resetRemoveBackgroundState(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it('starts with the subject checked and the notice hidden only when bundled on first use', () => {
+  vi.mocked(findSubject).mockResolvedValueOnce(subject);
+  for (const bundled of [false, true]) {
+    vi.spyOn(models, 'modelsAreBundled').mockReturnValue(bundled);
+    const { panel, keep, close } = openPanel();
+    const notice = panel.querySelector('small')!;
+    expect([keep.checked, notice.hidden]).toEqual([bundled, bundled]);
+    close();
+  }
+});
 
 it('counts the job once the browser has the zip', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:zip');

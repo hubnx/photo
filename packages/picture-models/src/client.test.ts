@@ -22,7 +22,7 @@ class FakeWorker {
   private nextEncodingId = 1;
   onRequest?: (worker: FakeWorker, request: WorkerRequest, transfer: Transferable[]) => void;
 
-  constructor() {
+  constructor(_url?: URL, readonly options: WorkerOptions = {}) {
     FakeWorker.instances.push(this);
   }
 
@@ -109,6 +109,21 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     globalThis.Worker = originalWorker;
     globalThis.ImageBitmap = originalImageBitmap;
     globalThis.createImageBitmap = originalCreateImageBitmap;
+  });
+
+  it('starts every new worker in bundled mode after opting in', async () => {
+    vi.resetModules();
+    const models = await import('./index');
+    expect(models.modelsAreBundled()).toBe(false);
+    await models.preload(['upscale']);
+    await models.release();
+    models.useBundledModels();
+    expect(models.modelsAreBundled()).toBe(true);
+    for (let i = 0; i < 2; i++) {
+      await models.preload(['upscale']);
+      await models.release();
+    }
+    expect(FakeWorker.instances.map(worker => worker.options.name)).toEqual([undefined, 'bundled-models', 'bundled-models']);
   });
 
   it('rejects stale selection handles with cancelled and ignores their close() after release and restart', async () => {

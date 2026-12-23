@@ -2,12 +2,14 @@
 // The interface is agreed with hubnx Design (docs/picture-models.md) and changes only when both apps agree.
 
 export {
+  modelsAreBundled,
   prepareSelection,
   preload,
   release,
   removeBackground,
   removeObject,
   upscale,
+  useBundledModels,
 } from './client';
 export { modelLicences } from './licences/index';
 export {

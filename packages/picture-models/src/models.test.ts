@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { modelLicences } from './licences/index';
 import slimsamRawLicence from './licences/slimsam-77.txt?raw';
 import {
+  bundledModelPath,
   isPinnedHuggingFaceUrl,
   JOB_MODELS,
   pinnedHuggingFaceUrl,
@@ -12,6 +13,16 @@ import {
 const APACHE_2_0_SHA256 = 'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30';
 
 describe('model URL pinning', () => {
+  it('pins all three phone files by SHA-256 at their app paths', () => {
+    const paths = [JOB_MODELS['remove-background'], JOB_MODELS.upscale].flatMap(({ job, files }) =>
+      files.map(file => {
+        expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
+        return bundledModelPath(job, file);
+      }),
+    );
+    expect(paths).toEqual(['/models/remove-background/model_fp16.onnx', '/models/upscale/model.onnx', '/models/upscale/model.data']);
+  });
+
   it('builds pinned Hugging Face URLs only from full 40-character commit SHAs', () => {
     const sha = '4a3c40c36c94093cc1e724d9ea428b8fa4b57dc7';
     const url = pinnedHuggingFaceUrl('studioludens/birefnet-lite-512', sha, 'onnx/model_fp16.onnx');

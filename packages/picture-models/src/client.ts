@@ -3,6 +3,7 @@
 // in localStorage, forwards progress and AbortSignal cancellation, and terminates the worker when no job remains.
 
 import { readPreferredBackend, rememberWasmFallback } from './backend';
+import { BUNDLED_WORKER_NAME } from './models';
 import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
 import { UPSCALE_TILE_SIDE } from './tiling';
 import {
@@ -27,6 +28,16 @@ let worker: Worker | null = null;
 let workerGeneration = 0;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
+let bundled = false;
+
+/** Call before the first job, including preload. The worker name survives release and restart. */
+export function useBundledModels(): void {
+  bundled = true;
+}
+
+export function modelsAreBundled(): boolean {
+  return bundled;
+}
 
 function terminateWorker(): void {
   if (!worker) return;
@@ -62,7 +73,10 @@ function ensureWorker(): Worker {
 
   let created: Worker;
   try {
-    created = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    created = new Worker(new URL('./worker.ts', import.meta.url), {
+      type: 'module',
+      name: bundled ? BUNDLED_WORKER_NAME : undefined,
+    });
   } catch (error) {
     throw new PictureModelsError(
       isOutOfMemoryError(error) ? 'out-of-memory' : 'failed',

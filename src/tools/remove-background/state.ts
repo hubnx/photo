@@ -1,4 +1,4 @@
-import type { Mask } from '@hubnx/picture-models';
+import { modelsAreBundled, type Mask } from '@hubnx/picture-models';
 import type { Editor } from '../../core/types';
 
 export type BackdropKind = 'checks' | 'black' | 'white' | 'color';
@@ -77,9 +77,9 @@ export function onMaskChange(listener: (mask: Mask | null) => void): () => void 
   };
 }
 
-/** Whether the model has already completed a download/run in this session. */
+/** Whether the model came with the app or arrived in this session. */
 export function hasModelDownloaded(): boolean {
-  return modelDownloaded;
+  return modelsAreBundled() || modelDownloaded;
 }
 
 /** Marks the model as downloaded so the pre-first-run size notice can hide. */

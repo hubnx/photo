@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { icons } from 'lucide';
+import * as models from '@hubnx/picture-models';
+import { formatUpscaleError } from './model';
 import type { JobOptions } from '@hubnx/picture-models';
 import { createEditor } from '../../core/editor';
 import type { View } from '../../core/types';
@@ -125,6 +127,19 @@ describe('upscale.css design token hygiene and layout rules', () => {
 });
 
 describe('upscale panel interactions', () => {
+  it('hides the download note when the app supplies the model', () => {
+    const dom = installFakeDom();
+    const panel = dom.create();
+    for (const bundled of [false, true]) {
+      vi.spyOn(models, 'modelsAreBundled').mockReturnValue(bundled);
+      const close = upscaleTool.open(panel, createEditor(), {} as View);
+      expect(dom.byClass(panel, 'upscale-download-note')[0]!.hidden).toBe(bundled);
+      const error = formatUpscaleError(new PictureModelsError('download-failed', 'missing'), 2);
+      expect(error!.message.includes('download')).toBe(!bundled);
+      if (typeof close === 'function') close();
+    }
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();

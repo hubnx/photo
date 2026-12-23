@@ -17,7 +17,7 @@ import {
   resizeMask,
   thresholdMask,
 } from './mask';
-import { modelSpecFor } from './models';
+import { BUNDLED_WORKER_NAME, bundledModelPath, canBundle, modelSpecFor } from './models';
 import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
 import { computeTiles, UPSCALE_MODEL_FACTOR, UPSCALE_TILE_SIDE } from './tiling';
 import { isFetchFailure, isOutOfMemoryError, PictureModelsError, type Job, type Mask, type Point, type Progress } from './types';
@@ -254,18 +254,25 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     }
 
     const spec = modelSpecFor(job);
+    const bundled = workerScope.name === BUNDLED_WORKER_NAME && canBundle(spec.files);
+    const preparing = () => emitProgress(requestId, { job, stage: 'preparing' });
+    if (bundled) preparing();
     const files = await downloadJobFiles(
-      spec.files.map((file) => ({ url: resolveModelUrl(file.url), expectedBytes: file.expectedBytes })),
+      spec.files.map(file => ({
+        url: resolveModelUrl(bundled ? bundledModelPath(job, file) : file.url),
+        expectedBytes: file.expectedBytes,
+      })),
       {
         signal,
-        onProgress: (loadedBytes, totalBytes) => {
+        cache: bundled ? null : undefined,
+        onProgress: bundled ? undefined : (loadedBytes, totalBytes) => {
           emitProgress(requestId, { job, stage: 'downloading', loadedBytes, totalBytes });
         },
       },
     );
 
     checkAborted(signal);
-    emitProgress(requestId, { job, stage: 'preparing' });
+    if (!bundled) preparing();
 
     const sessionOptions: ort.InferenceSession.SessionOptions = {
       executionProviders: [backend],

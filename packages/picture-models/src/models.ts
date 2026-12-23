@@ -1,6 +1,8 @@
 // Single source of truth for every model's pinned source, revision, files and expected size (docs/gate0.md).
 
-import type { Job } from './types';
+import type { Job } from './types.ts';
+
+export const BUNDLED_WORKER_NAME = 'bundled-models';
 
 export interface ModelFile {
   /** Role within the job (e.g. 'model', 'encoder', 'decoder', 'external-data'). */
@@ -15,6 +17,15 @@ export interface ModelFile {
    * from Qualcomm's v0.67.0 zip that Photo hosts.
    */
   readonly expectedBytes?: number;
+  readonly sha256?: string;
+}
+
+export function canBundle(files: readonly ModelFile[]): files is readonly (ModelFile & { sha256: string })[] {
+  return files.every(file => file.sha256 !== undefined);
+}
+
+export function bundledModelPath(job: Job, file: ModelFile): string {
+  return `/models/${job}/${file.url.split('/').at(-1)}`;
 }
 
 export interface JobModelSpec {
@@ -72,6 +83,7 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
           'onnx/model_fp16.onnx',
         ),
         expectedBytes: 98_484_532,
+        sha256: 'eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516',
       },
     ],
   },
@@ -128,6 +140,7 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
         role: 'model',
         url: `${UPSCALE_MODEL_BASE_PATH}/model.onnx`,
         expectedBytes: 158_541,
+        sha256: 'ca44c913c9669c5e656d25bc900da6856e828b98422c17f31ddec69d99b331a0',
       },
       {
         role: 'external-data',
@@ -136,6 +149,7 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
         externalDataName: 'real_esrgan_general_x4v3.data',
         url: `${UPSCALE_MODEL_BASE_PATH}/model.data`,
         expectedBytes: 4_836_096,
+        sha256: '512d0ec9940c2e9d85d27f2952f12a0b77b7841dc22df4ce9f3ea458bc98f37f',
       },
     ],
   },

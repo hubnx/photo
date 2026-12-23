@@ -1,4 +1,5 @@
 import { unzipSync, ZipPassThrough } from 'fflate';
+import * as models from '@hubnx/picture-models';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { count } from '../../core/count';
 import { createEditor } from '../../core/editor';
@@ -358,6 +359,15 @@ describe('remove-background tool registration', () => {
 });
 
 describe('first-run download size line', () => {
+  it('treats the bundled model as present and never suggests a download', () => {
+    vi.spyOn(models, 'modelsAreBundled').mockReturnValue(true);
+    const { byClass, close } = openToolPanel(setupDom(), createEditor());
+    expect(hasModelDownloaded()).toBe(true);
+    expect(byClass('rb-notice').hidden).toBe(true);
+    expect(describeError(new PictureModelsError('download-failed', 'missing')).message).not.toMatch(/download/i);
+    close();
+  });
+
   it('states the 98 MB one-time offline download before the first run', () => {
     expect(FIRST_RUN_NOTICE).toBe('Downloads 98 MB once, then works offline.');
     expect(hasModelDownloaded()).toBe(false);

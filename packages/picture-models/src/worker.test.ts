@@ -92,7 +92,7 @@ interface WorkerHarness {
   messages: WorkerResponse[];
 }
 
-async function bootWorker(): Promise<WorkerHarness> {
+async function bootWorker(name = 'picture-models-test-worker'): Promise<WorkerHarness> {
   vi.resetModules();
 
   const messages: WorkerResponse[] = [];
@@ -100,7 +100,7 @@ async function bootWorker(): Promise<WorkerHarness> {
   let messageListener: ((event: MessageEvent<WorkerRequest>) => void) | undefined;
 
   const fakeSelf = {
-    name: 'picture-models-test-worker',
+    name,
     location: { href: 'https://photo.hubnx.test/' },
     addEventListener(type: string, listener: (event: MessageEvent<WorkerRequest>) => void) {
       if (type === 'message') messageListener = listener;
@@ -170,6 +170,34 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     Object.defineProperty(globalThis, 'self', { value: originalSelf, configurable: true, writable: true });
     globalThis.OffscreenCanvas = originalOffscreenCanvas;
     globalThis.ImageData = originalImageData;
+  });
+
+  it.each([
+    ['bundled-models', 'remove-background', true],
+    ['bundled-models', 'upscale', true],
+    ['', 'remove-background', false],
+    ['bundled-models', 'remove-object', false],
+  ] as const)('loads %s / %s with the right URL, cache and progress', async (name, job, bundled) => {
+    const worker = await bootWorker(name);
+    const { bundledModelPath, modelSpecFor } = await import('./models');
+    const { downloadJobFiles } = await vi.importActual<typeof import('./cache')>('./cache');
+    // Run the real download and cache logic with a two-byte ONNX header.
+    downloadJobFilesMock.mockImplementation((files: { url: string }[], options) =>
+      downloadJobFiles(files.map(file => ({ ...file, expectedBytes: 2 })), options));
+    createSessionMock.mockResolvedValue(makeBgSession(SUBJECT));
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(new Uint8Array([8, 1])));
+    const open = vi.fn(async () => ({ match: vi.fn(), put: vi.fn() }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('caches', { open });
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const reply = await worker.send({ type: 'preload', requestId: 1, jobs: [job], backend: 'wasm' });
+    expect(reply.type).toBe('result');
+    const urls = modelSpecFor(job).files.map(file => bundled
+      ? 'https://photo.hubnx.test' + bundledModelPath(job, file) : file.url);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(urls);
+    expect(open).toHaveBeenCalledTimes(bundled ? 0 : 1);
+    const stages = worker.messages.filter(m => m.type === 'progress').map(m => m.progress.stage);
+    expect([...new Set(stages)]).toEqual(bundled ? ['preparing'] : ['downloading', 'preparing']);
   });
 
   const triedOn = () => createSessionMock.mock.calls.map(([, options]) => options.executionProviders[0]);

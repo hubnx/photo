@@ -1,4 +1,4 @@
-import { PictureModelsError, type Progress } from '@hubnx/picture-models';
+import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
 import type { StepName } from '../../core/types';
 
 export type UpscaleFactor = 2 | 4;
@@ -150,6 +150,7 @@ export function formatUpscaleError(error: unknown, factor: UpscaleFactor): Upsca
   if (error instanceof PictureModelsError) {
     switch (error.code) {
       case 'download-failed':
+        if (modelsAreBundled()) return { message: "Upscaling didn't work. Try again.", offer2x: false };
         return {
           message: 'Upscaling needs one download first (5 MB). Connect to the internet and try again.',
           offer2x: false,
