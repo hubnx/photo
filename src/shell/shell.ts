@@ -1,4 +1,7 @@
+import { anythingOverPage } from '@hubnx/web-parts/popup';
 import { count } from '../core/count';
+import { phone, pictureWord } from '../core/phone';
+import { saveFile } from '../core/save-file';
 import { drawPicture } from '../core/draw';
 import type { CloseTool, Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
@@ -69,19 +72,6 @@ export function hasWaitingToolAction(panelBody: HTMLElement): boolean {
 function errorMessageOf(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message.trim()) return error.message;
   return fallback;
-}
-
-async function savePictureAsPng(picture: Picture): Promise<void> {
-  const blob = await exportPicture(picture.bitmap, { format: 'png' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = downloadName(picture.name, 'png');
-  document.body.append(link);
-  link.click();
-  link.remove();
-  // Keep the blob URL alive briefly so the browser finishes starting the download.
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 async function copyPicture(picture: Picture): Promise<void> {
@@ -343,9 +333,9 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   downloadButton.className = 'button button-secondary shell-download';
   downloadButton.append(createIcon('download', { size: 16 }));
   const downloadLabel = document.createElement('span');
-  downloadLabel.textContent = 'Download';
+  downloadLabel.textContent = pictureWord('Download');
   downloadButton.append(downloadLabel);
-  downloadButton.setAttribute('aria-label', 'Download'); // the word goes where there is no room for it
+  downloadButton.setAttribute('aria-label', downloadLabel.textContent); // the word goes where there is no room for it
 
   actions.append(settingsWrap, downloadButton);
   topbar.append(brand, centerGroup, actions);
@@ -872,18 +862,22 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     const picture = finishedPicture();
     if (!picture) return;
 
+    const stillCurrent = () => !signal.aborted && editor.picture()?.bitmap === picture.bitmap;
     isExporting = true;
     updateDownloadButton();
     try {
       if (options.onDownload) {
         await options.onDownload(picture);
       } else {
-        await savePictureAsPng(picture);
-        editor.markSaved(picture.bitmap);
+        const blob = await exportPicture(picture.bitmap, { format: 'png' });
+        if (!stillCurrent()) return;
+        const saved = await saveFile(blob, downloadName(picture.name, 'png'));
+        if (saved && stillCurrent()) editor.markSaved(picture.bitmap);
       }
     } catch (error) {
+      if (!stillCurrent()) return;
       console.error('shell.download_failed', error);
-      showError(errorMessageOf(error, 'Could not download this picture. Try again.'));
+      showError(errorMessageOf(error, `Could not ${pictureWord('download')} this picture. Try again.`));
     } finally {
       isExporting = false;
       updateDownloadButton();
@@ -903,7 +897,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       console.error('shell.copy_failed', error);
       // A large picture takes a while: another may be open by now, or this one copied again.
       if (copy !== copies || editor.picture()?.bitmap !== picture.bitmap) return;
-      showError("This browser wouldn't copy the picture. Use Download instead.");
+      showError(`This ${pictureWord('browser')} wouldn't copy the picture. Use ${pictureWord('Download')} instead.`);
     }
   }
 
@@ -931,7 +925,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     retry.addEventListener('click', () => openPicture(file, error.code === 'too-large'
       ? { ...accepted, tooLarge: true }
       : { ...accepted, losing: editor.picture()?.bitmap }));
-    showError(error.message, retry);
+    showError(error.message.replace('downloaded', pictureWord('downloaded')), retry);
   }
 
   const onFileChange = () => {
@@ -1156,6 +1150,11 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   for (const button of [openButton, openAnotherButton]) button.addEventListener('click', onOpenClick, { signal });
   downloadButton.addEventListener('click', onDownloadClick);
   panelClose.addEventListener('click', onPanelCloseClick);
+  if (phone === 'android') document.addEventListener('phone-back', event => {
+    if (!activeTool || anythingOverPage()) return;
+    event.preventDefault();
+    onPanelCloseClick();
+  }, { signal });
   errorDismiss.addEventListener('click', onErrorDismissClick);
   fileInput.addEventListener('change', onFileChange);
   document.addEventListener('pointerdown', onDocumentPointerDown);

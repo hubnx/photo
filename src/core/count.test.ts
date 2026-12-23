@@ -54,3 +54,18 @@ it('sends nothing in development or for our own checks', () => {
   count('resize');
   expect(request).not.toHaveBeenCalled();
 });
+
+it.each(['ios', 'android', undefined, 'desktop', null])('reads data-phone once and contacts the server only on the site (%s)', async value => {
+  vi.resetModules();
+  const dataset = { phone: value };
+  if (value !== null) vi.stubGlobal('document', { documentElement: { dataset } });
+  const register = vi.fn(async () => {});
+  vi.stubGlobal('navigator', { serviceWorker: { register } });
+  const page = await import('./phone');
+  dataset.phone = 'changed';
+  const expected = value === 'ios' || value === 'android' ? value : null;
+  expect(page.phone).toBe(expected);
+  await import('../register-sw');
+  (await import('./count')).count('open');
+  expect([register.mock.calls.length, request.mock.calls.length]).toEqual(expected ? [0, 0] : [1, 1]);
+});

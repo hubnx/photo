@@ -16,9 +16,11 @@ vi.mock('./frame', () => ({ findSubject: vi.fn(), draw: vi.fn(), cutOutBox: vi.f
 const link = fakeElement();
 
 /** Opens the panel on a picture. */
-function openPanel() {
+function openPanel(tool = resizeForSocial) {
+  vi.stubGlobal('window', globalThis);
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
   vi.stubGlobal('document', {
+    body: fakeElement(),
     createElement(tag: string) {
       if (tag === 'a') return link;
       const element = fakeElement();
@@ -30,13 +32,13 @@ function openPanel() {
   const editor = createEditor();
   const openPicture = (name: string) => editor.open({ bitmap: { width: 4, height: 3, close() {} } as ImageBitmap, name });
   openPicture('cat.jpg');
-  const close = resizeForSocial.open(panel, editor, {} as View) as () => void;
+  const close = tool.open(panel, editor, {} as View) as () => void;
   const status = panel.querySelector('output')!;
   const button = panel.querySelector<HTMLButtonElement>('.button-main')!;
   const keep = panel.querySelector<HTMLInputElement>('[data-subject]')!;
   const row = panel.querySelector<HTMLElement>('.social-subject')!;
   const tick = (checked: boolean) => { keep.checked = checked; keep.dispatchEvent(new Event('change')); };
-  return { status, button, keep, row, tick, close, openAnother: () => openPicture('dog.jpg'), download: () => button.onclick!({} as PointerEvent) };
+  return { panel, editor, status, button, keep, row, tick, close, openAnother: () => openPicture('dog.jpg'), download: () => button.onclick!({} as PointerEvent) };
 }
 const subject = { x: 1, y: 0, width: 2, height: 3 };
 
@@ -45,7 +47,8 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('counts the job once the browser has the zip', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:zip');
-  const { status, button, download } = openPanel();
+  const { panel, status, button, download } = openPanel();
+  expect(panel.innerHTML).toContain('Download all');
   await download();
   expect(link).toMatchObject({ download: 'platform-sizes.zip', href: 'blob:zip' });
   expect(count).toHaveBeenCalledExactlyOnceWith('resize-for-social');
@@ -186,4 +189,17 @@ it.each([
   tick(true);
   await vi.waitFor(() => expect(status.value).toBe(words));
   expect([keep.checked, button.disabled]).toEqual([false, false]);
+});
+
+it('says Save all in the app and lets a cancelled save be tried again without counting it', async () => {
+  vi.resetModules();
+  vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });
+  const { panel, editor, status, button, download } = openPanel((await import('./index')).resizeForSocial);
+  expect(panel.innerHTML).toContain('Save all');
+  vi.spyOn(await import('../../core/save-file'), 'saveFile').mockResolvedValue(false);
+  const saved = vi.spyOn(editor, 'markSaved');
+  await download();
+  expect([status.value, button.disabled]).toEqual(['', false]);
+  expect(saved).not.toHaveBeenCalled();
+  expect(count).not.toHaveBeenCalled();
 });

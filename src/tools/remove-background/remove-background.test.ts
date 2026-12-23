@@ -268,9 +268,9 @@ function setupDom() {
   };
 }
 
-function openToolPanel(dom: ReturnType<typeof setupDom>, editor: ReturnType<typeof createEditor>) {
+function openToolPanel(dom: ReturnType<typeof setupDom>, editor: ReturnType<typeof createEditor>, tool = removeBackgroundTool) {
   const panel = dom.createStub('div') as unknown as HTMLElement;
-  const close = removeBackgroundTool.open(panel, editor, {} as View) as () => void;
+  const close = tool.open(panel, editor, {} as View) as () => void;
   const byClass = (name: string) => dom.allElements.find((el) => el.classList.contains(name))!;
   return { panel, byClass, close };
 }
@@ -1050,12 +1050,14 @@ describe('a batch with pictures that fail', () => {
 });
 
 describe('panel batch, Cancel and error', () => {
-  it('downloads no-background.zip for the chosen pictures and says so', async () => {
+  it.each([undefined, 'ios'])('saves no-background.zip for the chosen pictures and says so (%s)', async phone => {
     const dom = setupDom();
+    if (phone) document.documentElement.dataset.phone = phone;
+    vi.resetModules();
     const browser = stubBatchBrowser();
     mockedRemoveBackground.mockImplementation(cutOut);
     const editor = createEditor();
-    const { byClass, close } = openToolPanel(dom, editor);
+    const { byClass, close } = openToolPanel(dom, editor, (await import('./index')).removeBackgroundTool);
     const status = countWrites(byClass('rb-status-copy'));
 
     chooseFiles(dom, ['a.jpg', 'b.jpg']);
@@ -1063,7 +1065,7 @@ describe('panel batch, Cancel and error', () => {
     editor.setBackdrop({ kind: 'colour', colour: '#000000' });
 
     expect(browser.clicked).toEqual(['no-background.zip']);
-    expect(byClass('rb-status-copy').textContent).toBe('Downloaded 2 pictures in no-background.zip.');
+    expect(byClass('rb-status-copy').textContent).toBe(`${phone ? 'Saved' : 'Downloaded'} 2 pictures in no-background.zip.`);
     expect(status.writes).toBe(1);
     expect(count).toHaveBeenCalledExactlyOnceWith('remove-background');
     close();

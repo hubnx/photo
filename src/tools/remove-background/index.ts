@@ -3,6 +3,8 @@ import './remove-background.css';
 import { Check, CircleAlert, createElement, Images, type IconNode } from 'lucide';
 import type { Progress } from '@hubnx/picture-models';
 import { count } from '../../core/count';
+import { pictureWord } from '../../core/phone';
+import { saveFile } from '../../core/save-file';
 import type { Editor, Tool } from '../../core/types';
 import {
   BATCH_ZIP_NAME,
@@ -42,21 +44,6 @@ function createPanelIcon(node: IconNode, size = 16): SVGElement {
     'aria-hidden': 'true',
     focusable: 'false',
   });
-}
-
-function triggerBlobDownload(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  try {
-    document.body.append(link);
-    link.click();
-  } finally {
-    link.remove();
-    // Keep the blob URL alive briefly so the browser finishes starting the download.
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
 }
 
 function openPanel(panel: HTMLElement, editor: Editor): () => void {
@@ -455,12 +442,15 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
           updateProgressVisual(text, progress);
         },
       });
-      if (result && !isDisposed) {
-        triggerBlobDownload(result.zipBlob, BATCH_ZIP_NAME);
+      if (result && !controller.signal.aborted) {
+        const saved = await saveFile(result.zipBlob, BATCH_ZIP_NAME);
+        if (!saved || controller.signal.aborted) return;
         count('remove-background');
-        lastBatchStatus = formatBatchStatus(result.fileNames.length, result.leftOut);
+        lastBatchStatus = formatBatchStatus(result.fileNames.length, result.leftOut)
+          .replace('Downloaded', pictureWord('Downloaded'));
       }
     } catch (error) {
+      if (controller.signal.aborted) return;
       // With a result in hand, only its download can have failed.
       lastError = describeError(result ? new ZipError(error) : error, picked.length);
     } finally {

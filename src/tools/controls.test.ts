@@ -90,7 +90,7 @@ it('takes its colours and sizes from the tokens', () => {
   expect(css).toMatch(/\.tool-settings \{[^}]*min-height: 0;[^}]*overflow-y: auto;/);
   expect(css).toMatch(/\.tool-foot \{[^}]*flex-shrink: 0;/);
   // Clear of a tablet's home bar, once: the tools row under a phone's panel clears it already.
-  expect(css).toMatch(/\.tool-foot \{[^}]*padding-block: var\(--space-12\) env\(safe-area-inset-bottom\);/);
+  expect(css).toMatch(/\.tool-foot \{[^}]*padding-block: var\(--space-12\) var\(--inset-bottom\);/);
   expect(css).toContain("[data-layout='narrow'] .tool-foot { padding-block-end: 0; }");
   // The focus ring goes round the thumb, one rule per browser: each drops a list with a name it doesn't know.
   for (const thumb of ['-webkit-slider-thumb', '-moz-range-thumb']) {

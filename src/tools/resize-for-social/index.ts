@@ -1,5 +1,7 @@
 import { platformSizes, type PlatformId } from '@hubnx/web-parts/platform-sizes';
 import { count } from '../../core/count';
+import { pictureWord } from '../../core/phone';
+import { saveFile } from '../../core/save-file';
 import type { Picture, Tool } from '../../core/types';
 import { DOWNLOAD_SIZE_MB, formatProgress, isDownloadFailure } from '../remove-background/messages';
 import { hasModelDownloaded, markModelDownloaded } from '../remove-background/state';
@@ -8,6 +10,7 @@ import { cutOutBox, draw, findSubject, type Subject } from './frame';
 import '../controls.css';
 import './panel.css';
 
+const action = pictureWord('Download');
 const names: Record<PlatformId, string> = {
   instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', x: 'X',
   linkedin: 'LinkedIn', tiktok: 'TikTok', pinterest: 'Pinterest',
@@ -32,7 +35,7 @@ export const resizeForSocial: Tool = {
       </div>
       <div class="tool-foot">
         <output class="social-says"></output>
-        <div class="tool-buttons"><button class="button button-main" disabled>Download all</button></div>
+        <div class="tool-buttons"><button class="button button-main" disabled>${action} all</button></div>
       </div>
     </div>`;
     const list = panel.querySelector('.social-sizes')!;
@@ -101,7 +104,7 @@ export const resizeForSocial: Tool = {
       } catch (error) {
         // Previews are only a guide: the download still works without them.
         console.error('resize-for-social.preview_failed', error);
-        say('Previews failed. Download all still works.');
+        say(`Previews failed. ${action} all still works.`);
       }
     }
 
@@ -161,7 +164,7 @@ export const resizeForSocial: Tool = {
 
     download.onclick = async () => {
       if (!picture || saving) return;
-      status.value = 'Preparing download…';
+      status.value = `Preparing ${pictureWord('download')}…`;
       saving = new AbortController();
       const { signal } = saving;
       update();
@@ -169,17 +172,14 @@ export const resizeForSocial: Tool = {
         const sizes = rows.filter(row => row.input.checked).map(row => row.size);
         const zip = await archive(picture, sizes, subject, signal);
         if (signal.aborted) return;
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(zip);
-        link.download = 'platform-sizes.zip';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        count('resize-for-social');
+        const saved = await saveFile(zip, 'platform-sizes.zip');
+        if (signal.aborted) return;
+        if (saved) count('resize-for-social');
         status.value = found;
       } catch (error) {
         if (signal.aborted) return;
         console.error('resize-for-social.download_failed', error);
-        status.value = 'Download failed. Try fewer sizes.';
+        status.value = `${action} failed. Try fewer sizes.`;
       }
       saving = null;
       update();

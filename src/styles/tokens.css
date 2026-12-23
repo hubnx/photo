@@ -3,6 +3,11 @@
 :root {
   color-scheme: light dark;
 
+  --inset-top: var(--edge-top, env(safe-area-inset-top, 0px));
+  --inset-right: var(--edge-right, env(safe-area-inset-right, 0px));
+  --inset-bottom: var(--edge-bottom, env(safe-area-inset-bottom, 0px));
+  --inset-left: var(--edge-left, env(safe-area-inset-left, 0px));
+
   /* Shared greys and meanings (§2) */
   --page: #ffffff;
   --surface: #f5f5f5; /* also the ground around the picture */
@@ -130,4 +135,10 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
+}
+
+dialog[open] { inset: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left); }
+[data-phone] dialog[open] {
+  max-width: calc(100% - var(--inset-left) - var(--inset-right));
+  max-height: calc(100% - var(--inset-top) - var(--inset-bottom));
 }

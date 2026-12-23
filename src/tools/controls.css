@@ -10,7 +10,7 @@
 .tool-toggle[aria-pressed='true'], .button.tool-toggle[aria-pressed='true']:hover { background: var(--selected); color: var(--accent-ink); font-weight: 600; }
 
 /* Clear of a tablet's home bar; under a phone's panel stands the tools row, which clears it. */
-.tool-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-8); padding-block: var(--space-12) env(safe-area-inset-bottom); border-block-start: 1px solid var(--line); }
+.tool-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-8); padding-block: var(--space-12) var(--inset-bottom); border-block-start: 1px solid var(--line); }
 .shell[data-layout='narrow'] .tool-foot { padding-block-end: 0; }
 .tool-buttons { display: flex; align-items: center; gap: var(--space-8); }
 .tool-buttons .button-main { flex: 1; min-height: var(--height-main); }
@@ -60,7 +60,7 @@
 .shell[data-layout='sideways-phone'] .shell-panel:has(.tool-panel) { overflow-y: auto; scroll-padding-block-end: 5rem; }
 .shell[data-layout='sideways-phone'] .shell-panel-body:has(> .tool-panel),
 .shell[data-layout='sideways-phone'] .tool-panel, .shell[data-layout='sideways-phone'] .tool-settings { flex: 1 0 auto; overflow-y: visible; }
-.shell[data-layout='sideways-phone'] .tool-foot { position: sticky; inset-block-end: 0; margin-block-end: calc(-1 * var(--space-12)); padding-block-end: max(var(--space-12), env(safe-area-inset-bottom)); background: var(--surface); }
+.shell[data-layout='sideways-phone'] .tool-foot { position: sticky; inset-block-end: 0; margin-block-end: calc(-1 * var(--space-12)); padding-block-end: max(var(--space-12), var(--inset-bottom)); background: var(--surface); }
 .shell[data-layout='sideways-phone'] .tool-buttons .button:not(.button-icon) { padding-inline: var(--space-8); }
 
 /* The changed picture, over the stage's own. */

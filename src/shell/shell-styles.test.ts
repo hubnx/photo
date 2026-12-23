@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 // Read from disk: under vitest a `?raw` CSS import is an empty string, which every check would pass.
@@ -15,6 +15,21 @@ describe('shell.css design token hygiene', () => {
   /** What every rule for exactly this selector says, one after the other. */
   const styles = (selector: string) => [...cleanShell.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
     .filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(selector)).map((m) => m[2]).join('');
+
+  it('takes every safe edge from the tokens and clears the top in every layout', () => {
+    for (const file of globSync('src/**/*.css', { exclude: ['src/styles/tokens.css'] })) {
+      expect(readFileSync(file, 'utf8'), file).not.toContain('safe-area-inset');
+    }
+    for (const side of ['top', 'right', 'bottom', 'left']) {
+      expect(tokensCss).toContain(`--inset-${side}: var(--edge-${side}, env(safe-area-inset-${side}, 0px))`);
+    }
+    for (const selector of ['.shell-topbar', ".shell[data-layout='narrow'] .shell-topbar", ".shell[data-layout='sideways-phone'] .shell-topbar"]) {
+      expect(styles(selector)).toContain('padding: var(--inset-top)');
+    }
+    expect(styles('.shell-topbar')).toContain('height: calc(var(--top-bar) + var(--inset-top))');
+    expect(styles(".shell[data-layout='sideways-phone'] .shell-topbar")).toContain('height: calc(var(--touch) + var(--inset-top))');
+    expect(read('../site/page.css')).toMatch(/\.site-header \{[^}]*padding-block-start: var\(--inset-top\)/);
+  });
 
   it('references only CSS custom properties defined in src/styles/tokens.css', () => {
     const defined = new Set(Array.from(tokensCss.matchAll(/(--[a-z0-9-]+)\s*:/gi), (m) => m[1]));

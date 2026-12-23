@@ -14,7 +14,8 @@ vi.mock('./export', async (importOriginal) => ({
 const link = fakeElement();
 
 /** Opens the dialog on an edited picture, ready to be sent as PNG. */
-function openDialog() {
+function openDialog(open = openDownloadDialog) {
+  vi.stubGlobal('window', globalThis);
   const dialog = Object.assign(fakeElement(), {
     open: false,
     showModal() { dialog.open = true; },
@@ -26,17 +27,26 @@ function openDialog() {
   const editor = createEditor();
   editor.open({ bitmap: { width: 4, height: 3 } as ImageBitmap, name: 'cat.jpg' });
   editor.commit('Rotate right', { width: 3, height: 4 } as ImageBitmap);
-  openDownloadDialog(editor);
+  open(editor);
   return { dialog, editor, error: form.querySelector('[role=alert]')!, send: () => form.onsubmit!(new Event('submit') as SubmitEvent) };
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
-afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('counts a download, and the changes as saved, once the browser has the file', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cat');
   const { dialog, editor, send } = openDialog();
+  expect(dialog.innerHTML).toContain('Download picture');
+  const save = vi.spyOn(await import('../core/save-file'), 'saveFile');
+  vi.useFakeTimers();
+  const revoke = vi.spyOn(URL, 'revokeObjectURL');
   await send();
+  expect(save).toHaveResolvedWith(true);
+  vi.advanceTimersByTime(999);
+  expect(revoke).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(revoke).toHaveBeenCalledWith('blob:cat');
   expect(link).toMatchObject({ download: 'cat.png', href: 'blob:cat' });
   expect(count).toHaveBeenCalledExactlyOnceWith('download');
   expect(count).toHaveBeenCalledAfter(vi.mocked(link.click));
@@ -54,4 +64,18 @@ it('counts nothing when the download fails, keeps the changes unsaved, and says 
   expect(editor.isUnsaved()).toBe(true);
   expect(error.textContent).toBe('Could not download this picture. Try another format.');
   expect(dialog.open).toBe(true);
+});
+
+it('says Save in the app and leaves the dialog usable without counting a cancelled save', async () => {
+  vi.resetModules();
+  vi.stubGlobal('document', { documentElement: { dataset: { phone: 'ios' } } });
+  const { dialog, editor, error, send } = openDialog((await import('./dialog')).openDownloadDialog);
+  expect(dialog.innerHTML).toContain('Save picture');
+  expect(dialog.innerHTML).toContain('>Save</button>');
+  vi.spyOn(await import('../core/save-file'), 'saveFile').mockResolvedValue(false);
+  const saved = vi.spyOn(editor, 'markSaved');
+  await send();
+  expect([dialog.open, dialog.querySelector('form')!.inert, error.textContent]).toEqual([true, false, '']);
+  expect(saved).not.toHaveBeenCalled();
+  expect(count).not.toHaveBeenCalled();
 });

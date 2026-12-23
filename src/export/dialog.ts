@@ -1,5 +1,7 @@
 import { createPopup, popupHead } from '@hubnx/web-parts/popup';
 import { count } from '../core/count';
+import { pictureWord } from '../core/phone';
+import { saveFile } from '../core/save-file';
 import type { Editor } from '../core/types';
 import { defaultQuality, downloadName, exportPicture, formats, hasTransparency, type ExportFormat } from './export';
 import { sizePreview } from './preview';
@@ -11,10 +13,11 @@ export function openDownloadDialog(editor: Editor) {
   if (!picture) return;
   const { bitmap } = picture;
   const transparent = hasTransparency(bitmap);
+  const action = pictureWord('Download');
   const titleId = 'download-title';
   const dialog = createPopup({ className: 'download-dialog', titleId });
   dialog.innerHTML = `<div class="popup-body">
-    ${popupHead(titleId, 'Download picture')}
+    ${popupHead(titleId, `${action} picture`)}
     <form>
       <div role="radiogroup" aria-label="Format">
         ${Object.entries(formats).map(([value, label]) =>
@@ -29,7 +32,7 @@ export function openDownloadDialog(editor: Editor) {
       <label>Name<input type="text" required></label>
       <small>No location or camera details are kept</small>
       <div role="alert"></div>
-      <button class="button button-main">Download</button>
+      <button class="button button-main">${action}</button>
     </form>
   </div>`;
   const form = dialog.querySelector('form')!;
@@ -93,17 +96,16 @@ export function openDownloadDialog(editor: Editor) {
     try {
       const blob = await preview.download();
       if (!dialog.open) return;
-      const link = document.createElement('a');
-      link.download = downloadName(name.value, format);
-      link.href = URL.createObjectURL(blob);
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      const saved = await saveFile(blob, downloadName(name.value, format));
+      if (!saved || !dialog.open) return;
       editor.markSaved(bitmap);
       count('download');
       dialog.close();
     } catch (cause) {
+      if (!dialog.open) return;
       console.error('export.download_failed', cause);
-      error.textContent = 'Could not download this picture. Try another format.';
+      error.textContent = `Could not ${pictureWord('download')} this picture. Try another format.`;
+    } finally {
       form.inert = false;
     }
   };

@@ -1083,3 +1083,27 @@ it('stays fitted after a zoom that changes nothing, at any density', ({ onTestFi
 
   shell.destroy();
 });
+
+it('says Save on Android and takes Back only for the frontmost tool panel', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { createElement, elements } = setupShellDom();
+  document.documentElement.dataset.phone = 'android';
+  vi.resetModules();
+  const close = vi.fn();
+  const tool: Tool = { id: 'probe', name: 'Probe', icon: 'square', group: 'canvas', open: () => close };
+  const shell = (await import('./shell')).mountShell(createElement(), { editor: createEditor(), tools: [tool] });
+  const button = elements.find(el => el.className.includes('shell-download'))!;
+  expect([words(button), button.getAttribute('aria-label')]).toEqual(['Save', 'Save']);
+  const back = () => document.dispatchEvent(new Event('phone-back', { cancelable: true }));
+  shell.selectTool(tool.id);
+  Object.assign(document, { querySelector: () => createElement('dialog') });
+  expect(back()).toBe(true);
+  Object.assign(document, { querySelector: () => null, querySelectorAll: () => [{ matches: () => true }] });
+  expect(back()).toBe(true);
+  expect(close).not.toHaveBeenCalled();
+  Object.assign(document, { querySelectorAll: () => [] });
+  expect(back()).toBe(false);
+  expect(close).toHaveBeenCalledOnce();
+  expect(back()).toBe(true);
+  shell.destroy();
+});
