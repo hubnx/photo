@@ -5,7 +5,8 @@ import { createIcon } from '../../shell/icon';
 import { createFoot, createSlider, make, TOO_LARGE } from '../controls';
 import { watchOriginal } from '../preview';
 import {
-  cropResult, dragFrame, drawResult, fitFrame, frameBox, largestFrame, turnFrame, turnMatrix, turnResult, wholeFrame,
+  cropResult, dragFrame, drawResult, fitFrame, frameBox, largestFrame, turnFrame, turnMatrix, turnResult, typeFrame,
+  wholeFrame,
   type Frame, type Handle, type Result, type Size, type Turn,
 } from './ops';
 
@@ -14,6 +15,7 @@ const SHAPES: { name: string; pair?: [number, number] }[] = [
   { name: 'Free' }, { name: 'Original' }, { name: 'Square' },
   { name: '16:9', pair: [16, 9] }, { name: '4:3', pair: [4, 3] }, { name: '3:2', pair: [3, 2] },
 ];
+const NUMBERS = [['left', 'Left'], ['top', 'Top'], ['width', 'Width'], ['height', 'Height']] as const;
 const TURNS: [Turn, string, string][] = [
   ['left', 'Rotate left', 'rotate-ccw'], ['right', 'Rotate right', 'rotate-cw'],
   ['flip-across', 'Flip horizontal', 'flip-horizontal-2'], ['flip-down', 'Flip vertical', 'flip-vertical-2'],
@@ -65,7 +67,23 @@ export const cropTool: Tool = {
     turns.append(...turnButtons);
     const note = make('p', 'tool-note');
     note.setAttribute('role', 'status');
-    settings.append(note, shapes, straighten.element, turns);
+    const numbers = make('div', 'crop-numbers');
+    numbers.setAttribute('role', 'group');
+    numbers.setAttribute('aria-label', 'Position and size in pixels');
+    const numberInputs = NUMBERS.map(([side, name]) => {
+      const label = make('label', 'crop-number', name);
+      const box = make('span', 'tool-number');
+      const input = make('input', '');
+      input.type = 'number';
+      input.min = side === 'left' || side === 'top' ? '0' : '1';
+      // Once the person goes on, not at each digit: 2 on the way to 250 would be a frame of two pixels.
+      input.addEventListener('change', () => typeNumber(side, input.value));
+      box.append(input);
+      label.append(box);
+      numbers.append(label);
+      return input;
+    });
+    settings.append(note, shapes, straighten.element, turns, numbers);
 
     // --- Over the picture ---
     const stage = make('div', 'crop-view');
@@ -122,6 +140,11 @@ export const cropTool: Tool = {
         button.disabled = !size;
       });
       for (const button of turnButtons) button.disabled = !size;
+      NUMBERS.forEach(([side], i) => {
+        const input = numberInputs[i]!;
+        input.value = input.defaultValue = box ? String(Math.round(box[side])) : '';
+        input.disabled = !size;
+      });
       straighten.setDisabled(!size);
       original.button.disabled = !waits;
       foot.enable({ apply: waits, reset: waits || shape !== 0 });
@@ -198,6 +221,17 @@ export const cropTool: Tool = {
       update();
     }
 
+    function typeNumber(side: typeof NUMBERS[number][0], typed: string): void {
+      const size = sizeNow();
+      if (size && typed !== '') wanted = typeFrame(fitFrame(wanted, size, degrees), side, Number(typed), ratioOf(size), size, degrees);
+      update(); // the boxes then say what came of it
+    }
+    /** Takes a number still being typed: a shortcut, or a press on the frame, comes before its box says that it changed. */
+    function takeTyped(): void {
+      const i = numberInputs.findIndex((input) => input.value !== input.defaultValue);
+      if (i >= 0) typeNumber(NUMBERS[i]![0], numberInputs[i]!.value);
+    }
+
     /** Makes a result one step. False when the browser has no room for it. */
     function commit(step: string, result: Result): boolean {
       try {
@@ -210,6 +244,7 @@ export const cropTool: Tool = {
       }
     }
     function apply(): boolean {
+      takeTyped();
       const size = sizeNow();
       if (!size || (degrees === 0 && !isCropped(size))) return true;
       const step = [isCropped(size) && 'Crop', degrees !== 0 && `Straighten ${degrees > 0 ? '+' : ''}${degrees}°`].filter(Boolean).join(', ');
@@ -241,6 +276,7 @@ export const cropTool: Tool = {
       }
       const size = sizeNow();
       if (!size || event.defaultPrevented || !event.isPrimary || event.button !== 0 || !frame.contains(event.target as Node)) return;
+      takeTyped();
       const handle = ((event.target as HTMLElement).dataset.handle ?? 'move') as Handle;
       drag = { id: event.pointerId, before: wanted, from: fitFrame(wanted, size, degrees), handle, x: event.clientX, y: event.clientY, moved: false };
     }, { signal });

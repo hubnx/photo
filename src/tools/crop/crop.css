@@ -4,6 +4,12 @@
 .crop-turns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .crop-turns .button { flex-direction: column; gap: var(--space-4); min-height: 3.5rem; padding-inline: var(--space-4); font-size: var(--size-12); }
 
+/* Four in a row, each name above its box: five digits fit in the narrowest panel. */
+.crop-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
+.crop-number { display: grid; gap: var(--space-4); font-size: var(--size-12); color: var(--muted); }
+.crop-number .tool-number { padding-inline: var(--space-4); font-size: var(--size-14); }
+.crop-number input { width: 100%; }
+
 /* A phone's panel is a third of its height: the shapes in one row, and the turns by their icons. */
 .shell[data-layout='narrow'] .crop-shapes { grid-template-columns: repeat(6, auto); overflow-x: auto; }
 .shell[data-layout='narrow'] .crop-shapes .button { padding-inline: var(--space-8); }

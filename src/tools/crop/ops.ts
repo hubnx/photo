@@ -128,6 +128,34 @@ export function wholeFrame(frame: Frame, picture: Size, degrees: number): Frame 
   return { x: left + (width - picture.width) / 2, y: top + (height - picture.height) / 2, halfWidth: width / 2, halfHeight: height / 2 };
 }
 
+/** The frame once one of its numbers has been typed: where it starts, or how large it is from there; `ratio` keeps the shape. */
+export function typeFrame(
+  from: Frame, side: 'left' | 'top' | 'width' | 'height', value: number, ratio: number | null, picture: Size, degrees: number,
+): Frame {
+  const box = frameBox(from, picture, degrees);
+  // Whole pixels, and none farther than the picture's corners are from each other: a longer number says no more than that.
+  const far = Math.hypot(picture.width, picture.height);
+  value = Math.round(Math.max(-far, Math.min(far, value)));
+  // Straight there, as far as there is room: the other number stays, where a drag would slide along the edge.
+  if (side === 'left') return towards(from, { ...from, x: from.x + value - box.left }, picture, degrees);
+  if (side === 'top') return towards(from, { ...from, y: from.y + value - box.top }, picture, degrees);
+  const across = side === 'width';
+  // The side that was typed starts where its box says. The other one keeps the frame's own start: on a turned picture its
+  // box is rounded inside the frame, and from there each number would move the frame a bit.
+  const left = across ? box.left - picture.width / 2 : from.x - from.halfWidth;
+  const top = across ? from.y - from.halfHeight : box.top - picture.height / 2;
+  const sized = (width: number, height: number): Frame =>
+    ({ x: left + width / 2, y: top + height / 2, halfWidth: width / 2, halfHeight: height / 2 });
+  if (ratio === null) {
+    const typed = Math.max(1, value);
+    return towards(from, across ? sized(typed, 2 * from.halfHeight) : sized(2 * from.halfWidth, typed), picture, degrees);
+  }
+  // One pixel is the least, of the other side too.
+  const width = Math.max(1, ratio, across ? value : value * ratio);
+  // A locked shape grows from its corner, so that it is that shape also where the picture ends first.
+  return towards(sized(0, 0), sized(width, width / ratio), picture, degrees);
+}
+
 /** Turns the picture about its middle, clockwise. */
 export function turnMatrix({ width, height }: Size, degrees: number): Matrix {
   const cos = Math.cos(radians(degrees));

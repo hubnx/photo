@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fakeBitmap, fakePage, type FakeBitmap } from '../../../tests/helpers/fake-page';
 import {
   cropResult, dragFrame, drawResult, fitFrame, frameBox, largestFrame, turnFrame, turnResult,
-  wholeFrame, type Frame, type Matrix, type Size, type Turn,
+  typeFrame, wholeFrame, type Frame, type Matrix, type Size, type Turn,
 } from './ops';
 
 afterEach(() => { vi.unstubAllGlobals(); });
@@ -128,6 +128,71 @@ describe('a drag', () => {
     const small = { x: 0, y: 0, halfWidth: 10, halfHeight: 10 };
     expect(dragFrame(small, 's', 0, 999, null, wide, 45)).toMatchObject({ y: 70, halfHeight: 80 });
     expect(dragFrame(small, 'e', 999, 0, null, { width: 300, height: 400 }, 45)).toMatchObject({ x: 70, halfWidth: 80 });
+  });
+});
+
+describe('a typed number', () => {
+  const box = (frame: Frame, degrees = 0) => Object.values(frameBox(frame, wide, degrees)).map((value) => Math.round(value));
+  const start = { x: 0.3, y: -10.4, halfWidth: 50.2, halfHeight: 30.3 }; // 150, 109, 100 × 61
+
+  it('moves the frame, or sizes it from where it starts, as far as the picture goes', () => {
+    expect(box(start)).toEqual([150, 109, 100, 61]);
+    expect(box(typeFrame(start, 'left', 12, null, wide, 0))).toEqual([12, 109, 100, 61]);
+    expect(box(typeFrame(start, 'top', 0, 4 / 3, wide, 0))).toEqual([150, 0, 100, 61]);
+    expect(box(typeFrame(start, 'left', 9999, null, wide, 0))).toEqual([300, 109, 100, 61]);
+    expect(box(typeFrame(start, 'width', 240, null, wide, 0))).toEqual([150, 109, 240, 61]);
+    expect(box(typeFrame(start, 'height', 9999, null, wide, 0))).toEqual([150, 109, 100, 191]);
+    expect(box(typeFrame(start, 'width', -5, null, wide, 0))).toEqual([150, 109, 1, 61]);
+  });
+
+  it('is what the frame gets, with the other side as the shape asks', () => {
+    for (const ratio of [16 / 9, 9 / 16, 3 / 2, 1]) {
+      for (let typed = 20; typed < 100; typed += 7) {
+        expect(box(typeFrame(start, 'width', typed, ratio, wide, 0))).toEqual([150, 109, typed, Math.round(typed / ratio)]);
+        expect(box(typeFrame(start, 'height', typed, ratio, wide, 0))).toEqual([150, 109, Math.round(typed * ratio), typed]);
+      }
+    }
+    expect(box(typeFrame(start, 'height', 1, 9 / 16, wide, 0)).slice(2)).toEqual([1, 2]);
+    expect(box(typeFrame(start, 'height', 9999, 1, wide, 0))).toEqual([150, 109, 191, 191]);
+  });
+
+  it('holds on a turned picture too, inside it', () => {
+    const turned = fitFrame(start, wide, 10);
+    const [left, top, width, height] = box(turned, 10) as [number, number, number, number];
+    expect(box(typeFrame(turned, 'left', left - 20, null, wide, 10), 10)).toEqual([left - 20, top, width, height]);
+    expect(box(typeFrame(turned, 'width', width + 33, null, wide, 10), 10)).toEqual([left, top, width + 33, height]);
+    expect(box(typeFrame(turned, 'height', height + 21, null, wide, 10), 10)).toEqual([left, top, width, height + 21]);
+    for (const side of ['left', 'top', 'width', 'height'] as const) expect(isInside(typeFrame(turned, side, 9999, null, wide, 10), wide, 10, 0.999)).toBe(true);
+  });
+
+  it('comes back to where it was when a turned picture\'s number is typed again', () => {
+    for (const degrees of [10, -7.3]) {
+      let frame = fitFrame({ x: 10.2, y: 5.7, halfWidth: 50, halfHeight: 28.125 }, wide, degrees);
+      const before = box(frame, degrees);
+      for (let i = 0; i < 20; i++) {
+        for (const width of [101, 107, 100]) frame = typeFrame(frame, 'width', width, 16 / 9, wide, degrees);
+      }
+      expect(box(frame, degrees)).toEqual(before);
+    }
+  });
+
+  it('goes as far as there is room and no other way, however large the number', () => {
+    const frame = fitFrame({ x: 0, y: 0, halfWidth: 50, halfHeight: 50 }, wide, 30);
+    for (const [side, at, other] of [['left', 0, 1], ['top', 1, 0]] as const) {
+      for (const sign of [1, -1]) {
+        const [near, farther, farthest] = [300, 9999, Number.MAX_VALUE].map((value) => box(typeFrame(frame, side, sign * value, null, wide, 30), 30));
+        expect([farther, farthest]).toEqual([near, near]);
+        expect(near![other]).toBe(box(frame, 30)[other]);
+        expect(sign * (near![at]! - box(frame, 30)[at]!)).toBeGreaterThan(10);
+      }
+    }
+    for (const side of ['width', 'height'] as const) {
+      for (const [ratio, degrees] of [[16 / 9, 0], [9 / 16, 30], [null, 30]] as const) {
+        const [large, largest] = [9999, Number.MAX_VALUE].map((value) => box(typeFrame(frame, side, value, ratio, wide, degrees), degrees));
+        expect(largest).toEqual(large);
+        expect(large!.every(Number.isFinite)).toBe(true);
+      }
+    }
   });
 });
 

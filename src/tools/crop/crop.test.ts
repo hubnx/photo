@@ -37,6 +37,8 @@ function openCrop(width = 400, height = 300) {
       page.send(range, 'input');
     },
     size: () => by('tool-note').textContent,
+    /** Left, Top, Width and Height as their boxes say them; the slider's own number box comes before those. */
+    numbers: () => page.elements.filter((element) => (element.type as string) === 'number').slice(1),
     drag: (from: unknown, x: number, y: number) => {
       pointer('pointerdown', 0, 0, from);
       pointer('pointermove', x, y);
@@ -230,6 +232,52 @@ it('moves with the arrow keys, by ten with Shift, and changes its size with Alt'
   press('Square');
   key('ArrowUp', { altKey: true, shiftKey: true });
   expect(size()).toBe('290 × 290 px');
+});
+
+it('takes its position and size as numbers, and says them', () => {
+  const { numbers, send, size, press, straighten, handle, drag } = openCrop();
+  const said = () => numbers().map((input) => input.value);
+  const type = (i: number, value: string) => {
+    numbers()[i]!.value = value;
+    send(numbers()[i]!, 'change');
+  };
+  expect(said()).toEqual(['0', '0', '400', '300']);
+  type(2, '250');
+  type(0, '20');
+  type(1, '900'); // no lower than there is room for
+  expect([said(), size()]).toEqual([['20', '0', '250', '300'], '250 × 300 px']);
+  type(3, '99.6');
+  type(1, '150');
+  type(2, ''); // left empty: as it was
+  expect(said()).toEqual(['20', '150', '250', '100']);
+  press('Square');
+  type(3, '120');
+  expect(said()).toEqual(['50', '0', '120', '120']);
+  drag(handle('se'), -10, 0);
+  expect(said()).toEqual(['50', '0', '100', '100']);
+  straighten(10);
+  type(0, '75');
+  expect([said()[0], size()]).toEqual(['75', '100 × 100 px']);
+});
+
+it('takes a number still being typed when a shortcut finishes the crop, or a drag begins', () => {
+  const { numbers, size, drag, frame, close, picture, editor, key } = openCrop();
+  numbers()[2]!.value = '250';
+  drag(frame, 10, 0);
+  expect([numbers().map((input) => input.value), size()]).toEqual([['20', '0', '250', '300'], '250 × 300 px']);
+  numbers()[3]!.value = '';
+  key('ArrowRight');
+  expect(numbers().map((input) => input.value)).toEqual(['21', '0', '250', '300']);
+  numbers()[3]!.value = '120';
+  expect(close.finish!()).toBe(true);
+  expect([picture(), editor.undoName()]).toEqual([[250, 120], 'Crop']);
+});
+
+it('has nothing to type in without a picture', () => {
+  const { numbers, editor } = openCrop(0);
+  expect(numbers().map((input) => [input.value, input.disabled])).toEqual(Array(4).fill(['', true]));
+  editor.open({ bitmap: fakeBitmap(300, 400), name: 'tower.png' });
+  expect(numbers().map((input) => [input.value, input.disabled])).toEqual([['0', false], ['0', false], ['300', false], ['400', false]]);
 });
 
 it('makes a change that waits when the shell asks for it, or says that it can\'t', () => {
