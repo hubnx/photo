@@ -73,8 +73,24 @@ interface StoredEncoding {
   bitmap: ImageBitmap;
 }
 
-/** Nothing in the mask is more the subject than not. Gate 0's broken WebGPU gave opacities of 4 to 39, never plain zeros. */
-const isFaintMask = (mask: Mask): boolean => isBlankMask(mask.values, 127);
+/**
+ * The mask tells no subject from its background: its lightest and darkest parts are less than half the scale apart. WebGPU
+ * on a Mac's older graphics card gave opacities of 4 to 39 in Chromium and of 232 to 233 in Safari, never plain zeros.
+ */
+const isFlatMask = ({ values }: Mask): boolean => {
+  let least = 255;
+  let most = 0;
+  for (let index = 0; index < values.length; index++) {
+    const value = values[index]!;
+    if (value < least) least = value;
+    if (value > most) most = value;
+    if (most - least >= 128) return false;
+  }
+  return true;
+};
+
+/** The level for a session, and for each of its runs: ONNX Runtime's warnings are about its own shortcuts, dozens for one model. */
+const ERRORS_ONLY = 3;
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -91,6 +107,7 @@ const workerScope = self as unknown as DedicatedWorkerGlobalScope;
 // self.name === 'em-pthread'. Skip registering our RPC listener in those sub-workers so we never
 // interfere with Emscripten's own message handler.
 if (!workerScope.name?.startsWith('em-pthread')) {
+  ort.env.logLevel = 'error';
   ort.env.wasm.proxy = false;
   ort.env.wasm.wasmPaths = {
     wasm: new URL(ortWasmUrl, workerScope.location.href).href,
@@ -253,6 +270,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     const sessionOptions: ort.InferenceSession.SessionOptions = {
       executionProviders: [backend],
       graphOptimizationLevel: 'all',
+      logSeverityLevel: ERRORS_ONLY,
     };
 
     if (job === 'remove-background') {
@@ -405,7 +423,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
 
       let results: ort.InferenceSession.ReturnType | undefined;
       try {
-        results = await loaded.session.run({ [loaded.inputName]: inputTensor });
+        results = await loaded.session.run({ [loaded.inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY });
         checkAborted(signal);
         const output = results[loaded.outputName];
         if (!output) {
@@ -421,10 +439,10 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         inputTensor.dispose();
         if (results) disposeTensorMap(results);
       }
-    }, isFaintMask);
+    }, isFlatMask);
 
     checkAborted(signal);
-    // A faint mask that WASM stands by is a cut-out: smoke, or glass.
+    // A flat mask that WASM stands by is a cut-out: smoke, or a subject that fills the picture.
     if (isBlankMask(mask.values)) {
       throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
     }
@@ -490,7 +508,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     }
     const inputTensor = new ort.Tensor('float32', values, [1, 3, SLIMSAM_ENCODER_SIDE, SLIMSAM_ENCODER_SIDE]);
     try {
-      const outputs = await loaded.encoder.run({ [inputName]: inputTensor });
+      const outputs = await loaded.encoder.run({ [inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY });
       return { backend, outputs, scale, width, height, scaledWidth, scaledHeight };
     } finally {
       inputTensor.dispose();
@@ -576,7 +594,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
 
       let results: ort.InferenceSession.ReturnType | undefined;
       try {
-        results = await loaded.decoder.run(feeds);
+        results = await loaded.decoder.run(feeds, { logSeverityLevel: ERRORS_ONLY });
         checkAborted(signal);
 
         const scoresTensor = results['iou_scores'];
@@ -619,7 +637,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         labelsTensor.dispose();
         if (results) disposeTensorMap(results);
       }
-    }, ({ mask }) => isFaintMask(mask));
+    }, ({ mask }) => isFlatMask(mask));
     if (isBlankMask(decoded.mask.values)) {
       throw new PictureModelsError('empty-mask', 'picture-models.select: no object matched those clicks');
     }
@@ -686,7 +704,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
       const keepTensor = new ort.Tensor('uint8', keep, [1, 1, height, width]);
       let results: ort.InferenceSession.ReturnType | undefined;
       try {
-        results = await loaded.session.run({ [imageInputName]: imageTensor, [maskInputName]: keepTensor });
+        results = await loaded.session.run({ [imageInputName]: imageTensor, [maskInputName]: keepTensor }, { logSeverityLevel: ERRORS_ONLY });
         checkAborted(signal);
         const output = results[outputName];
         if (!output) {
@@ -783,7 +801,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         const inputTensor = new ort.Tensor('float32', inputBuffer, [1, 3, UPSCALE_TILE_SIDE, UPSCALE_TILE_SIDE]);
         let outputs: ort.InferenceSession.ReturnType | undefined;
         try {
-          outputs = await loaded.session.run({ [inputName]: inputTensor });
+          outputs = await loaded.session.run({ [inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY });
           const outputTensor = outputs[outputName];
           if (!outputTensor) {
             throw new Error(`picture-models.upscale: missing output "${outputName}"`);

@@ -137,6 +137,9 @@ async function bootWorker(): Promise<WorkerHarness> {
   };
 }
 
+/** What a model gives for a picture with a subject, here its top half. */
+const SUBJECT = new Float32Array(512 * 512).fill(5).fill(-5, 512 * 256);
+
 function makeBgSession(outputData: Float32Array): MockSession {
   return {
     inputNames: ['input'],
@@ -178,20 +181,19 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     backend: 'webgpu' as const,
   });
 
-  it('has WASM look again at a faint WebGPU mask, and takes its answer', async () => {
-    // Gate 0: a Mac's WebGPU gave logits of -4.2 to -1.7 for a picture with a clear subject, opacities of 4 to 39.
-    const brokenWebGpu = new Float32Array(512 * 512).fill(-4.2).fill(-1.7, 1000);
-    const subject = new Float32Array(512 * 512).fill(5);
+  // A Mac's older graphics card, on a picture with a clear subject: opacities of 4 to 39 in Chromium, 232 to 233 in Safari.
+  it.each([['faint', -4.2, -1.7], ['even', 2.31, 2.35]])('has WASM look again at a %s WebGPU mask, and takes its answer', async (_kind, some, others) => {
+    const brokenWebGpu = new Float32Array(512 * 512).fill(some).fill(others, 512 * 256); // both in the small picture's mask
     const smoke = new Float32Array(512 * 512).fill(0.2);
     const opacityOf = (response: WorkerResponse) =>
       response.type === 'result' && response.payload.kind === 'remove-background' ? response.payload.mask.values[0] : null;
 
-    createSessionMock.mockResolvedValueOnce(makeBgSession(brokenWebGpu)).mockResolvedValueOnce(makeBgSession(subject));
+    createSessionMock.mockResolvedValueOnce(makeBgSession(brokenWebGpu)).mockResolvedValueOnce(makeBgSession(SUBJECT));
     let worker = await bootWorker();
     expect(opacityOf(await worker.send(removeFrom(1)))).toBe(253);
     expect(worker.messages.filter(isFallback)).toHaveLength(1);
 
-    // Smoke is faint on both: a cut-out all the same, and WebGPU wasn't wrong.
+    // Smoke is flat on both: a cut-out all the same, and WebGPU wasn't wrong.
     createSessionMock.mockReset();
     createSessionMock.mockImplementation(async () => makeBgSession(smoke));
     worker = await bootWorker();
@@ -201,20 +203,34 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(triedOn()).toEqual(['webgpu', 'wasm', 'webgpu', 'wasm']);
   });
 
-  it('has WASM look again when the clicks select nothing on WebGPU', async () => {
+  it('believes a WebGPU mask with contrast, and has ONNX Runtime log errors only', async () => {
+    const session = makeBgSession(SUBJECT);
+    createSessionMock.mockResolvedValue(session);
+    const worker = await bootWorker();
+    await worker.send(removeFrom(1));
+    expect(triedOn()).toEqual(['webgpu']);
+    const ort = await import('onnxruntime-web/webgpu');
+    expect(ort.env.logLevel).toBe('error');
+    expect(createSessionMock.mock.calls[0]![1]).toMatchObject({ logSeverityLevel: 3 });
+    expect(session.run.mock.calls.map(([, options]) => options)).toEqual([{ logSeverityLevel: 3 }]);
+  });
+
+  it('has WASM look again when the clicks select nothing, or everything, on WebGPU', async () => {
     const tensor = (data: Float32Array, dims: number[]) => ({ type: 'float32', data, dims, dispose: vi.fn() });
-    const makeSelectSessions = (logit: number) => {
+    /** The logits of the mask's top and bottom half: above 0 is selected. */
+    type Halves = readonly [number, number];
+    const makeSelectSessions = ([top, bottom]: Halves) => {
       const encoder = makeBgSession(new Float32Array(1));
       encoder.run = vi.fn(async () => ({ image_embeddings: tensor(new Float32Array(1), [1]) }));
       const decoder = makeBgSession(new Float32Array(1));
       decoder.inputNames = ['input_points', 'input_labels', 'image_embeddings'];
       decoder.run = vi.fn(async () => ({
         iou_scores: tensor(new Float32Array([0.5, 0.9, 0.1]), [1, 1, 3]),
-        pred_masks: tensor(new Float32Array(3 * 256 * 256).fill(logit), [1, 1, 3, 256, 256]),
+        pred_masks: tensor(Float32Array.from({ length: 3 * 256 * 256 }, (_, index) => (index % (256 * 256) < 256 * 128 ? top : bottom)), [1, 1, 3, 256, 256]),
       }));
       return [encoder, decoder];
     };
-    const select = async (onWebGpu: number, onWasm: number) => {
+    const select = async (onWebGpu: Halves, onWasm: Halves) => {
       createSessionMock.mockReset();
       for (const session of [...makeSelectSessions(onWebGpu), ...makeSelectSessions(onWasm)]) {
         createSessionMock.mockResolvedValueOnce(session);
@@ -228,9 +244,12 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
       return { answer, isRemembered: worker.messages.some(isFallback) };
     };
 
-    expect(await select(-5, 5)).toMatchObject({ answer: { type: 'result' }, isRemembered: true });
-    // Nothing on either: there is nothing under those clicks, and WebGPU wasn't wrong.
-    expect(await select(-5, -5)).toMatchObject({ answer: { code: 'empty-mask' }, isRemembered: false });
+    for (const flat of [[-5, -5], [5, 5]] as const) {
+      expect(await select(flat, [5, -5])).toMatchObject({ answer: { type: 'result' }, isRemembered: true });
+    }
+    // The same on both: nothing under those clicks, or an object that fills the picture, and WebGPU wasn't wrong.
+    expect(await select([-5, -5], [-5, -5])).toMatchObject({ answer: { code: 'empty-mask' }, isRemembered: false });
+    expect(await select([5, 5], [5, 5])).toMatchObject({ answer: { type: 'result' }, isRemembered: false });
   });
 
   it('leaves no bitmap open when the mask cannot be made into a PNG', async () => {
@@ -262,12 +281,10 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
   });
 
   it('falls back to WASM on WebGPU blank mask (all zeros), NaN output, or size mismatch', async () => {
-    const validWasm = new Float32Array(512 * 512).fill(0.8);
-
     // 1. All-zero blank mask on WebGPU
     createSessionMock
       .mockResolvedValueOnce(makeBgSession(new Float32Array(512 * 512)))
-      .mockResolvedValueOnce(makeBgSession(validWasm));
+      .mockResolvedValueOnce(makeBgSession(SUBJECT));
     let worker = await bootWorker();
     let response = await worker.send({
       type: 'remove-background',
@@ -284,7 +301,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     createSessionMock.mockReset();
     createSessionMock
       .mockResolvedValueOnce(makeBgSession(nanOutput))
-      .mockResolvedValueOnce(makeBgSession(validWasm));
+      .mockResolvedValueOnce(makeBgSession(SUBJECT));
     worker = await bootWorker();
     response = await worker.send({
       type: 'remove-background',
@@ -299,7 +316,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     createSessionMock.mockReset();
     createSessionMock
       .mockResolvedValueOnce(makeBgSession(new Float32Array(100).fill(0.5)))
-      .mockResolvedValueOnce(makeBgSession(validWasm));
+      .mockResolvedValueOnce(makeBgSession(SUBJECT));
     worker = await bootWorker();
     response = await worker.send({
       type: 'remove-background',
@@ -342,14 +359,13 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
 
   it('gives WebGPU up only for a WASM that did better', async () => {
     const blank = new Float32Array(512 * 512);
-    const subject = new Float32Array(512 * 512).fill(0.8);
     createSessionMock.mockResolvedValueOnce(makeBgSession(blank)).mockResolvedValueOnce(makeBgSession(blank));
     const worker = await bootWorker();
 
     // A picture with no subject: both find nothing, so the next one goes to WebGPU again.
     expect(await worker.send(removeFrom(1))).toMatchObject({ code: 'empty-mask' });
     expect(worker.messages.some(isFallback)).toBe(false);
-    createSessionMock.mockResolvedValueOnce(makeBgSession(blank)).mockResolvedValueOnce(makeBgSession(subject));
+    createSessionMock.mockResolvedValueOnce(makeBgSession(blank)).mockResolvedValueOnce(makeBgSession(SUBJECT));
     expect((await worker.send(removeFrom(2))).type).toBe('result');
     expect(worker.messages.filter(isFallback)).toHaveLength(1);
     expect((await worker.send(removeFrom(3))).type).toBe('result');
@@ -417,7 +433,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
         code: 'cancelled',
         isSpent: false,
       });
-      createSessionMock.mockResolvedValue(makeBgSession(new Float32Array(512 * 512).fill(0.8)));
+      createSessionMock.mockResolvedValue(makeBgSession(SUBJECT));
       expect((await worker.send(removeFrom(2))).type).toBe('result');
       expect(triedOn()).toEqual(['webgpu', 'webgpu']);
     }

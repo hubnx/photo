@@ -1,8 +1,11 @@
-import { platformSizes, type PlatformId, type Rectangle } from '@hubnx/web-parts/platform-sizes';
+import { platformSizes, type PlatformId } from '@hubnx/web-parts/platform-sizes';
 import { count } from '../../core/count';
 import type { Picture, Tool } from '../../core/types';
+import { DOWNLOAD_SIZE_MB, formatProgress, isDownloadFailure } from '../remove-background/messages';
+import { hasModelDownloaded, markModelDownloaded } from '../remove-background/state';
 import { archive } from './archive';
-import { draw, findSubject } from './frame';
+import { cutOutBox, draw, findSubject, type Subject } from './frame';
+import '../controls.css';
 import './panel.css';
 
 const names: Record<PlatformId, string> = {
@@ -16,14 +19,26 @@ export const resizeForSocial: Tool = {
   group: 'jobs',
   icon: 'Image',
   open(panel, editor) {
-    panel.innerHTML = `
-      <div class="social-sizes">
-        <button class="button button-quiet" data-all>All</button>
-        <button class="button button-quiet">None</button>
+    panel.innerHTML = `<div class="tool-panel">
+      <div class="tool-settings social-sizes">
+        <div class="social-top">
+          <label class="social-subject"><input type="checkbox" data-subject><span>Keep the subject in frame<small>Downloads ${DOWNLOAD_SIZE_MB} MB once</small></span></label>
+          <div class="social-pick">
+            <button class="button button-quiet" data-all>All</button>
+            <button class="button button-quiet">None</button>
+          </div>
+        </div>
+        <p class="tool-note">Red shows what the platform may hide.</p>
       </div>
-      <output></output>
-      <button class="button button-main" disabled>Download all</button>`;
+      <div class="tool-foot">
+        <output class="social-says"></output>
+        <div class="tool-buttons"><button class="button button-main" disabled>Download all</button></div>
+      </div>
+    </div>`;
     const list = panel.querySelector('.social-sizes')!;
+    const keep = panel.querySelector<HTMLInputElement>('[data-subject]')!;
+    const keepRow = panel.querySelector<HTMLElement>('.social-subject')!;
+    const notice = panel.querySelector('small')!;
     const status = panel.querySelector('output')!;
     const download = panel.querySelector<HTMLButtonElement>('.button-main')!;
     const groups = new Map<PlatformId, HTMLFieldSetElement>();
@@ -43,11 +58,21 @@ export const resizeForSocial: Tool = {
     });
 
     let picture: Picture | null = null;
-    let subject: Rectangle | undefined;
-    let job = new AbortController();
-    let busy = false;
+    let subject: Subject | undefined;
+    let cutOut: Subject | null = null; // its background is gone, so where its subject is shows without the model
+    let saving: AbortController | null = null;
+    let search = new AbortController();
+    let found = ''; // what the search for the subject last said
+    let declined = false; // unticked by hand: then the next picture doesn't tick it again
+    keep.checked = hasModelDownloaded(); // else it waits to be asked: the first time is a large download
     function update() {
-      download.disabled = !picture || busy || !rows.some(row => row.input.checked);
+      download.disabled = !picture || saving !== null || !rows.some(row => row.input.checked);
+      notice.hidden = hasModelDownloaded();
+    }
+    /** The search's words; a zip in the making has the line to itself. */
+    function say(words: string) {
+      found = words;
+      if (!saving) status.value = words;
     }
     list.addEventListener('change', update);
     list.querySelectorAll('button').forEach(button => {
@@ -58,22 +83,10 @@ export const resizeForSocial: Tool = {
       };
     });
 
-    async function preview() {
-      const current = editor.picture();
-      if (!current || current.bitmap === picture?.bitmap) return;
-      picture = current;
-      job.abort();
-      job = new AbortController();
-      const { signal } = job;
-      busy = true;
-      status.value = 'Finding the subject…';
-      for (const { canvas } of rows) canvas.removeAttribute('width');
-      update();
-      const { bitmap } = picture;
+    /** Draws every crop as it would be downloaded now: on the subject once it is known, else from the middle. */
+    function preview() {
+      if (!picture) return;
       try {
-        const bounds = await findSubject(bitmap, signal);
-        if (signal.aborted) return;
-        subject = bounds;
         const shade = getComputedStyle(panel).getPropertyValue('--mask');
         for (const { canvas, size } of rows) {
           const scale = 160 / Math.max(size.width, size.height);
@@ -81,29 +94,76 @@ export const resizeForSocial: Tool = {
           canvas.height = Math.round(size.height * scale);
           const context = canvas.getContext('2d')!;
           context.scale(scale, scale);
-          draw(context, bitmap, size, subject);
+          draw(context, picture.bitmap, size, subject);
           context.fillStyle = shade;
           for (const area of size.covered) context.fillRect(area.x, area.y, area.width, area.height);
         }
-        status.value = subject ? '' : 'Using centered crops.';
       } catch (error) {
-        if (signal.aborted) return;
         // Previews are only a guide: the download still works without them.
         console.error('resize-for-social.preview_failed', error);
-        subject = undefined;
-        status.value = 'Previews failed. Download all still uses centered crops.';
+        say('Previews failed. Download all still works.');
       }
-      busy = false;
-      update();
     }
-    void preview();
-    const stop = editor.onChange(preview);
+
+    async function frameCrops() {
+      search.abort();
+      search = new AbortController();
+      const { signal } = search;
+      subject = cutOut ?? undefined;
+      say('');
+      preview();
+      if (!picture || cutOut || !keep.checked) return;
+      say('Finding the subject…');
+      try {
+        const box = await findSubject(picture.bitmap, signal, (progress) => {
+          if (signal.aborted) return;
+          if (progress.stage !== 'downloading') { markModelDownloaded(); update(); }
+          say(progress.stage === 'downloading' ? formatProgress(progress) : 'Finding the subject…');
+        });
+        if (signal.aborted) return;
+        subject = box;
+        say('');
+        preview();
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn('resize-for-social.subject_failed', error);
+        keep.checked = false;
+        say(isDownloadFailure(error)
+          ? `Finding the subject needs one download first (${DOWNLOAD_SIZE_MB} MB). Connect to the internet and try again.`
+          : 'Could not find a subject. The crops stay centered.');
+      }
+    }
+    keep.addEventListener('change', () => {
+      declined = !keep.checked;
+      void frameCrops();
+    });
+
+    function follow() {
+      const current = editor.picture();
+      if (!current || current.bitmap === picture?.bitmap) return;
+      search.abort();
+      saving?.abort();
+      saving = null;
+      picture = current;
+      cutOut = null;
+      try {
+        cutOut = cutOutBox(current.bitmap);
+      } catch (error) {
+        console.warn('resize-for-social.cut_out_unknown', error); // too little memory to look: cropped as any picture
+      }
+      keepRow.hidden = cutOut !== null;
+      if (hasModelDownloaded() && !declined) keep.checked = true; // the last picture may have had no subject
+      update();
+      void frameCrops();
+    }
+    follow();
+    const stop = editor.onChange(follow);
 
     download.onclick = async () => {
-      if (!picture) return;
-      const { signal } = job;
-      busy = true;
+      if (!picture || saving) return;
       status.value = 'Preparing download…';
+      saving = new AbortController();
+      const { signal } = saving;
       update();
       try {
         const sizes = rows.filter(row => row.input.checked).map(row => row.size);
@@ -115,17 +175,18 @@ export const resizeForSocial: Tool = {
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         count('resize-for-social');
-        status.value = '';
+        status.value = found;
       } catch (error) {
         if (signal.aborted) return;
         console.error('resize-for-social.download_failed', error);
         status.value = 'Download failed. Try fewer sizes.';
       }
-      busy = false;
+      saving = null;
       update();
     };
     return () => {
-      job.abort();
+      saving?.abort();
+      search.abort();
       stop();
       panel.replaceChildren();
     };

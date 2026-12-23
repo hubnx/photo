@@ -1,8 +1,8 @@
-import type { PlatformSize, Rectangle } from '@hubnx/web-parts/platform-sizes';
+import type { PlatformSize } from '@hubnx/web-parts/platform-sizes';
 import { zipSync } from 'fflate';
 import type { Picture } from '../../core/types';
 import { downloadName } from '../../export/export';
-import { draw } from './frame';
+import { draw, type Subject } from './frame';
 
 function hasTransparency(bitmap: ImageBitmap) {
   // Read strips so a large opaque picture doesn't need another full-sized buffer.
@@ -38,7 +38,7 @@ async function encode(context: OffscreenCanvasRenderingContext2D, format: 'jpeg'
   throw new Error('resize-for-social.size_limit');
 }
 
-export async function archive({ bitmap, name }: Picture, sizes: PlatformSize[], subject: Rectangle | undefined,
+export async function archive({ bitmap, name }: Picture, sizes: PlatformSize[], subject: Subject | undefined,
   signal: AbortSignal) {
   const format = hasTransparency(bitmap) ? 'png' : 'jpeg';
   const files: Record<string, Uint8Array> = {};

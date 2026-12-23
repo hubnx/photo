@@ -1,12 +1,10 @@
-.social-sizes {
-  flex: 1 1 auto;
-  min-height: var(--height-main);
-  overflow-y: auto;
-  padding: var(--space-4);
-  margin-bottom: var(--space-8);
-}
-.social-sizes fieldset { border: none; padding: 0; margin: var(--space-12) 0; min-width: 0; }
-.social-sizes legend { font-weight: 600; }
+/* The subject's box and All, None share a line where there is room, as on a phone. */
+.social-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4) var(--space-8); }
+.social-pick { display: flex; }
+.social-pick .button { min-width: var(--touch); padding-inline: var(--space-8); }
+.social-sizes small { display: block; color: var(--muted); font-size: var(--size-12); }
+.social-sizes fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.social-sizes legend { padding: 0; font-weight: 600; }
 .social-sizes label {
   display: grid;
   grid-template-columns: auto var(--space-48) 1fr;
@@ -17,6 +15,7 @@
   padding-block: var(--space-4);
   cursor: pointer;
 }
+.social-sizes .social-subject { flex: 1 1 10rem; grid-template-columns: auto 1fr; }
 .social-sizes input { accent-color: var(--accent); margin: 0; width: 1rem; height: 1rem; }
 .social-sizes canvas {
   justify-self: center;
@@ -26,4 +25,5 @@
 }
 .social-sizes canvas:not([width]) { visibility: hidden; }
 .social-sizes .circle { border-radius: var(--radius-pill); }
-.social-sizes ~ .button-main { min-height: var(--height-main); }
+/* With nothing to say it takes no room, but stays where a screen reader listens. */
+.social-says:empty { margin-block-end: calc(-1 * var(--space-8)); }
