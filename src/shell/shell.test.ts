@@ -491,10 +491,10 @@ it('counts a picture opened and a job whose tool changes it, and nothing else', 
   shell.destroy();
 });
 
-function mountWithPicture(options: { bitmap?: ImageBitmap; onDownload?: () => Promise<void> } = {}) {
+function mountWithPicture(options: { bitmap?: ImageBitmap; onDownload?: () => Promise<void>; tools?: Tool[] } = {}) {
   const dom = setupShellDom();
   const editor = createEditor();
-  const shell = mountShell(dom.createElement(), { editor, tools: [], onDownload: options.onDownload });
+  const shell = mountShell(dom.createElement(), { editor, tools: options.tools ?? [], onDownload: options.onDownload });
   const find = (className: string) => dom.elements.find((el) => el.className === className)!;
   const viewport = dom.elements.find((el) => el.className === 'shell-viewport')!;
   const zoomLabel = dom.elements.find((el) => el.className.includes('shell-zoom-button'))!.childrenList[0] as HTMLElement;
@@ -624,7 +624,7 @@ it('asks before a drop or a closed tab loses changes, each question on its own',
 });
 
 /** A clipboard that takes the PNG it is handed, and a canvas that makes one. */
-function stubClipboard() {
+function stubClipboard(tools: Tool[] = []) {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const drawn: unknown[] = [];
   vi.stubGlobal('OffscreenCanvas', class {
@@ -639,7 +639,7 @@ function stubClipboard() {
     constructor(items: Record<string, Promise<Blob>>) { this.png = items['image/png']!; }
   });
   const onDownload = vi.fn().mockRejectedValue(new Error('The disk is full.'));
-  const mounted = mountWithPicture({ onDownload });
+  const mounted = mountWithPicture({ onDownload, tools });
   const { elements, win, banner, send } = mounted;
   Object.assign(win, { getSelection: () => null });
   const copy = async () => {
@@ -652,7 +652,7 @@ function stubClipboard() {
     elements.find((el) => el.className.includes('shell-download'))!.dispatchEvent(new Event('click'));
     await vi.waitFor(() => expect(words(banner)).toContain('disk is full'), { timeout: 10_000 });
   };
-  return { ...mounted, write, copied, drawn, copy, failDownload };
+  return { ...mounted, write, copied, drawn, copy, onDownload, failDownload };
 }
 
 it('keeps the question through a copy, a failed one too, and clears a plain message', async ({ onTestFinished }) => {
@@ -686,6 +686,36 @@ it('keeps the question through a copy, a failed one too, and clears a plain mess
   editor.commit('Edit', makeBitmap());
   expect(words(banner)).not.toContain("wouldn't copy");
   expect(words(banner)).toContain('Open anyway');
+
+  shell.destroy();
+});
+
+it('has the open tool make a change that only shows before a download or a copy, and stops where that fails', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const finish = vi.fn(() => true);
+  const probe: Tool = { id: 'probe', name: 'Probe', icon: 'square', group: 'adjust', open: () => Object.assign(() => {}, { finish }) };
+  const { editor, elements, shell, write, drawn, copy, onDownload, failDownload } = stubClipboard([probe]);
+  const change = () => {
+    const bitmap = makeBitmap();
+    finish.mockImplementationOnce(() => { editor.commit('Brightness +20', bitmap); return true; });
+    return bitmap;
+  };
+  const opened = editor.picture()!.bitmap;
+  await copy();
+  expect(finish).not.toHaveBeenCalled();
+  shell.selectTool('probe');
+  const brighter = change();
+  await copy();
+  expect(drawn).toEqual([opened, brighter]);
+  const darker = change();
+  await failDownload();
+  expect(onDownload.mock.lastCall![0].bitmap).toBe(darker);
+
+  finish.mockReturnValue(false);
+  const calls = write.mock.calls.length;
+  elements.find((el) => el.className.includes('shell-download'))!.dispatchEvent(new Event('click'));
+  await expect(copy()).rejects.toThrow();
+  expect([write.mock.calls.length, onDownload.mock.calls.length]).toEqual([calls, 1]);
 
   shell.destroy();
 });

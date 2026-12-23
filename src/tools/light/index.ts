@@ -69,17 +69,20 @@ export const lightTool: Tool = {
       update();
     }
 
-    function apply(): void {
+    /** False when the browser has no room for the change; true also when none waits. */
+    function apply(): boolean {
       const bitmap = editor.picture()?.bitmap;
-      if (!bitmap || !change) return;
+      if (!bitmap || !change) return true;
       try {
         const step = lightStep(auto && levelsOf(bitmap) !== null, values);
         const result = changeBitmap(bitmap, change);
         reset(); // the picture has it now
         editor.commit(step, result);
+        return true;
       } catch (error) {
         console.error('light.apply_failed', error);
         foot.showError('This picture is too large for this browser to change. Resize it first, then try again.');
+        return false;
       }
     }
 
@@ -90,9 +93,11 @@ export const lightTool: Tool = {
     });
     update();
 
-    return () => {
+    const close = () => {
+      apply(); // Undo takes it back in one press; lost, it would have to be set again
       stop();
       preview.close();
     };
+    return Object.assign(close, { finish: apply });
   },
 };

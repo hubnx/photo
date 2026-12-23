@@ -1,6 +1,6 @@
 import { count } from '../core/count';
 import { drawPicture } from '../core/draw';
-import type { Editor, EditorChange, Picture, Tool, View } from '../core/types';
+import type { CloseTool, Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
 import { attachDropAndPaste, openFile, type Accepted, type OpenError } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
@@ -105,7 +105,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const { signal } = viewAbort;
   let currentLayout: ShellLayout = pickLayout(window.innerWidth, window.innerHeight);
   let activeTool: Tool | null = null;
-  let activeCleanup: (() => void) | null = null;
+  let activeCleanup: CloseTool | null = null;
   let isExporting = false;
   let dragDepth = 0;
   let view: ViewState = { scale: 1, x: 0, y: 0, fitted: true };
@@ -858,9 +858,13 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     fileInput.click();
   }
 
+  /** The picture as it shows, with a change that the open tool hasn't made yet; null without one, or when that fails. */
+  const finishedPicture = () => (activeCleanup?.finish?.() === false ? null : editor.picture());
+
   async function triggerDownload(): Promise<void> {
-    const picture = editor.picture();
-    if (!picture || isExporting) return;
+    if (isExporting) return;
+    const picture = finishedPicture();
+    if (!picture) return;
 
     isExporting = true;
     updateDownloadButton();
@@ -882,7 +886,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   let copies = 0;
   async function triggerCopy(): Promise<void> {
-    const picture = editor.picture();
+    const picture = finishedPicture();
     if (!picture) return;
     clearMessage();
     const copy = ++copies;

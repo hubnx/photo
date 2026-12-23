@@ -57,6 +57,16 @@ export interface Editor {
   onChange(listener: (change: EditorChange) => void): () => void;
 }
 
+/** What an open tool leaves with the shell: called, it takes the tool's settings off the panel. */
+export interface CloseTool {
+  (): void;
+  /**
+   * For a tool that shows a change before it is made: makes the one that waits, if there is one. The shell calls it
+   * before a download or a copy, which it leaves when this gives false: it failed, and the tool's panel says why.
+   */
+  finish?(): boolean;
+}
+
 export type ToolGroup = 'jobs' | 'adjust' | 'canvas';
 
 export interface Tool {
@@ -67,6 +77,6 @@ export interface Tool {
   /** A Lucide icon's name, such as 'eraser'. */
   icon: string;
   group: ToolGroup;
-  /** Draws the tool's settings into its panel; returns a function that removes them. */
-  open(panel: HTMLElement, editor: Editor, view: View): () => void;
+  /** Draws the tool's settings into its panel. */
+  open(panel: HTMLElement, editor: Editor, view: View): CloseTool;
 }

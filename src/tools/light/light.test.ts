@@ -89,14 +89,29 @@ it('says so when Auto finds nothing to change, and leaves it out of the step', (
   expect(editor.undoName()).toBe('Brightness +20');
 });
 
+it('makes a change that still waits when it closes, or when the shell asks for it', () => {
+  const { editor, close, set, picture } = openLight(50, 100, 200);
+  expect(close.finish!()).toBe(true);
+  expect(editor.undoName()).toBeNull();
+  set(1, 100);
+  expect(close.finish!()).toBe(true);
+  expect(editor.undoName()).toBe('Contrast +100');
+  set(0, 20);
+  close();
+  expect(editor.undoName()).toBe('Brightness +20');
+  const kept = picture();
+  close();
+  expect(picture()).toEqual(kept);
+});
+
 it('says so when the picture is too large for the browser, and keeps the settings', () => {
-  const { editor, apply, press, set, error, numbers } = openLight(50, 100);
+  const { editor, close, apply, press, set, error, numbers } = openLight(50, 100);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const full = vi.spyOn(FakeCanvas.prototype, 'getContext').mockReturnValue(null);
   set(0, 20);
   press(apply);
   expect([error.hidden, error.textContent]).toEqual([false, 'This picture is too large for this browser to change. Resize it first, then try again.']);
-  expect([editor.undoName(), numbers[0]!.value, apply.disabled]).toEqual([null, '20', false]);
+  expect([editor.undoName(), numbers[0]!.value, apply.disabled, close.finish!()]).toEqual([null, '20', false, false]);
   full.mockRestore();
   set(0, 30);
   expect(error.hidden).toBe(true);
