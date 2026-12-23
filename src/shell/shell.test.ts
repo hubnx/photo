@@ -422,7 +422,7 @@ it('keeps the large-picture warning through progress, backdrop changes and a fin
   const wide = new File(['GIF89a', new Uint8Array([0x10, 0x27, 0x70, 0x17])], 'wide.gif');
   document.documentElement.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files: [wide] } }));
   await vi.waitFor(() => expect(words(banner)).toContain('60 megapixels'), { timeout: 10_000 });
-  const retry = elements.findLast((el) => el.textContent === 'Open anyway')!;
+  const answer = () => elements.findLast((el) => el.textContent === 'Open anyway')!.dispatchEvent(new Event('click'));
 
   // The model's download progress and a backdrop choice must not take the warning away.
   editor.setBusy('Downloading the model, 40 MB of 98 MB');
@@ -432,8 +432,10 @@ it('keeps the large-picture warning through progress, backdrop changes and a fin
   expect(banner.hidden).toBe(false);
   expect(words(banner)).toContain('60 megapixels');
 
-  // Answering it opens the picture, which clears the warning.
-  retry.dispatchEvent(new Event('click'));
+  // The cut-out that finished meanwhile isn't downloaded, so that is asked next. Then the picture opens.
+  answer();
+  await vi.waitFor(() => expect(words(banner)).toContain("aren't downloaded yet"), { timeout: 10_000 });
+  answer();
   await vi.waitFor(() => expect(editor.picture()?.name).toBe('wide.gif'), { timeout: 10_000 });
   expect(banner.hidden).toBe(true);
   expect(words(banner).trim()).toBe('');
@@ -545,6 +547,48 @@ it('drops the large-picture question when another picture is dropped, even a dam
   shell.destroy();
 });
 
+it('asks before a drop or a closed tab loses changes, each question on its own', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { elements, editor, shell, win, banner, send } = mountWithPicture();
+  vi.stubGlobal('createImageBitmap', async () => makeBitmap(10000, 6000));
+  const leave = () => send(win, 'beforeunload', {}).defaultPrevented;
+  const asks = (part: string) => vi.waitFor(() => expect(words(banner)).toContain(part), { timeout: 10_000 });
+  const openAnyway = () => elements.findLast((el) => el.textContent === 'Open anyway')!.dispatchEvent(new Event('click'));
+  const opened = () => vi.waitFor(() => expect(editor.undoName()).toBeNull(), { timeout: 10_000 });
+
+  expect(leave()).toBe(false);
+  editor.commit('Rotate right', makeBitmap());
+  expect(leave()).toBe(true);
+
+  dropTooLarge();
+  await asks("aren't downloaded yet");
+  expect(words(banner)).not.toContain('megapixels');
+  openAnyway();
+  await asks('60 megapixels');
+  openAnyway();
+  await opened();
+  expect(leave()).toBe(false);
+
+  // A yes covers the changes made by the time it is said, and none after.
+  editor.commit('Rotate right', makeBitmap());
+  dropTooLarge();
+  await asks("aren't downloaded yet");
+  editor.commit('Brightness +20', makeBitmap());
+  openAnyway();
+  await asks('60 megapixels');
+  editor.commit('Contrast +10', makeBitmap());
+  openAnyway();
+  await asks("aren't downloaded yet");
+  expect(editor.undoName()).toBe('Contrast +10');
+  openAnyway();
+  await opened();
+
+  editor.commit('Rotate right', makeBitmap());
+  shell.destroy();
+  expect(leave()).toBe(false);
+});
+
 /** A clipboard that takes the PNG it is handed, and a canvas that makes one. */
 function stubClipboard() {
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -586,6 +630,9 @@ it('keeps the question through a copy, a failed one too, and clears a plain mess
   expect(banner.hidden).toBe(true);
   expect(copied.map((blob) => blob.type)).toEqual(['image/png']);
   expect(drawn).toEqual([editor.picture()!.bitmap]);
+  editor.commit('Rotate right', makeBitmap());
+  await copy();
+  expect(editor.isUnsaved()).toBe(false);
 
   dropTooLarge();
   await vi.waitFor(() => expect(words(banner)).toContain('60 megapixels'), { timeout: 10_000 });
@@ -594,11 +641,13 @@ it('keeps the question through a copy, a failed one too, and clears a plain mess
   expect(words(banner)).toContain('Open anyway');
 
   write.mockRejectedValue(new Error('denied'));
+  editor.commit('Rotate right', makeBitmap());
   const rebuilt = vi.spyOn(banner, 'replaceChildren');
   await copy();
   expect(words(banner)).toContain("wouldn't copy");
   expect(words(banner)).toContain('Open anyway');
   expect(rebuilt).not.toHaveBeenCalled(); // or the keyboard leaves the question's button
+  expect(editor.isUnsaved()).toBe(true);
   // The plain message goes with the next change; the question waits for its answer.
   editor.commit('Edit', makeBitmap());
   expect(words(banner)).not.toContain("wouldn't copy");
@@ -618,11 +667,17 @@ it('says nothing about an older picture when a slow copy ends, and leaves a newe
   }));
   const settled = () => new Promise((resolve) => setTimeout(resolve));
 
+  editor.commit('Rotate left', makeBitmap()); // the picture as it was opened counts as saved anyway
   await copy();
+  editor.commit('Rotate right', makeBitmap());
   await failDownload();
   finish();
   await settled();
   expect(words(banner)).toContain('disk is full');
+  // The copy has the picture as it was when it was asked for.
+  expect(editor.isUnsaved()).toBe(true);
+  editor.undo();
+  expect(editor.isUnsaved()).toBe(false);
 
   await copy();
   editor.open({ bitmap: makeBitmap(), name: 'another.png' });

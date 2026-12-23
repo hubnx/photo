@@ -9,6 +9,8 @@ export function createEditor(): Editor {
   let opened: Picture | null = null;
   let done: Step[] = [];
   let undone: Step[] = [];
+  /** States that nothing is lost by leaving: the picture as it was opened, and each one downloaded or copied. */
+  const saved = new WeakSet<ImageBitmap>();
   let busyMessage: string | null = null;
   let currentBackdrop: Backdrop = { kind: 'checks' };
   const listeners = new Set<(change: EditorChange) => void>();
@@ -27,6 +29,7 @@ export function createEditor(): Editor {
       free(undone);
       opened?.bitmap.close();
       opened = picture;
+      saved.add(picture.bitmap);
       done = [];
       undone = [];
       currentBackdrop = { kind: 'checks' };
@@ -45,6 +48,11 @@ export function createEditor(): Editor {
       }
       changed('commit');
     },
+    isUnsaved() {
+      const bitmap = current();
+      return bitmap !== null && !saved.has(bitmap);
+    },
+    markSaved: (bitmap) => void saved.add(bitmap),
     undo() {
       const step = done.pop();
       if (!step) return;

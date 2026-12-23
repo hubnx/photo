@@ -38,6 +38,10 @@ export interface Editor {
   open(picture: Picture): void;
   /** Replaces the picture with a tool's result as one named step that undoes. */
   commit(step: StepName, bitmap: ImageBitmap): void;
+  /** True while the picture on screen has changes that were neither downloaded nor copied: leaving would lose them. */
+  isUnsaved(): boolean;
+  /** Says that this state of the picture has been downloaded or copied. */
+  markSaved(bitmap: ImageBitmap): void;
   undo(): void;
   redo(): void;
   /** The step Undo would take back, for its hint ("Undo Brightness +20"), or null. */

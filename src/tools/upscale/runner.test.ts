@@ -263,6 +263,8 @@ describe('upscale session runner', () => {
       picture: () => currentPicture,
       open: vi.fn(),
       commit,
+      isUnsaved: () => false,
+      markSaved: vi.fn(),
       undo: vi.fn(),
       redo: vi.fn(),
       undoName: () => null,

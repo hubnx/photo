@@ -1,7 +1,7 @@
 import { count } from '../core/count';
 import type { Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
-import { attachDropAndPaste, openFile, openFileAnyway, type OpenError } from '../open/open';
+import { attachDropAndPaste, openFile, type Accepted, type OpenError } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
@@ -584,7 +584,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   wireMenu(settingsWrap, settingsButton, settingsMenu, menuItemButtons);
   const zoomMenuHandle = wireMenu(zoomWrap, zoomButton, zoomMenu, zoomItemButtons);
 
-  // True while a question waits (the large-picture warning's Open anyway). Plain messages come and go beside it.
+  // True while a question waits, with Open anyway as its answer. Plain messages come and go beside it.
   let asks = false;
   // Where messages show: on the start card, then over the picture.
   let messageBox: HTMLElement | null = null;
@@ -867,6 +867,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
         await options.onDownload(picture);
       } else {
         await savePictureAsPng(picture);
+        editor.markSaved(picture.bitmap);
       }
     } catch (error) {
       console.error('shell.download_failed', error);
@@ -885,6 +886,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     const copy = ++copies;
     try {
       await copyPicture(picture);
+      editor.markSaved(picture.bitmap);
     } catch (error) {
       console.error('shell.copy_failed', error);
       // A large picture takes a while: another may be open by now, or this one copied again.
@@ -907,14 +909,16 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
   const onErrorDismissClick = () => clearError();
 
-  function showOpenError(error: OpenError, file: File) {
+  function showOpenError(error: OpenError, file: File, accepted: Accepted = {}) {
     if (error.code === 'heic') count('heic-note');
-    if (error.code !== 'too-large') return showError(error.message);
+    if (error.code !== 'too-large' && error.code !== 'unsaved') return showError(error.message);
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'button button-secondary';
     retry.textContent = 'Open anyway';
-    retry.addEventListener('click', () => openPicture(file, openFileAnyway));
+    retry.addEventListener('click', () => openPicture(file, error.code === 'too-large'
+      ? { ...accepted, tooLarge: true }
+      : { ...accepted, losing: editor.picture()?.bitmap }));
     showError(error.message, retry);
   }
 
@@ -924,14 +928,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     if (file) void openPicture(file);
   };
 
-  async function openPicture(file: File, open = openFile) {
+  async function openPicture(file: File, accepted: Accepted = {}) {
     // The person has moved on to this file: the last one's message or question is over.
     clearError();
     try {
-      await open(file, editor);
+      await openFile(file, editor, accepted);
     } catch (error) {
       console.error('shell.open_failed', error);
-      showOpenError(error as OpenError, file);
+      showOpenError(error as OpenError, file, accepted);
     }
   }
 
@@ -959,6 +963,10 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     return { center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, distance: Math.hypot(b.x - a.x, b.y - a.y) };
   };
 
+  // The browser's own "Leave site?" question, for a tab closed, reloaded or sent elsewhere. Safari on iPhone never asks it.
+  window.addEventListener('beforeunload', (event) => {
+    if (editor.isUnsaved()) event.preventDefault();
+  }, { signal });
   // Safari doesn't heed overscroll-behavior for a trackpad's Back (WebKit bug 240183), so with a picture open no sideways
   // swipe reaches the browser, from the panel or a dialog either. The tool bar, wider than a phone, is scrolled here.
   window.addEventListener('wheel', (event) => {

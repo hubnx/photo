@@ -98,6 +98,7 @@ export function openDownloadDialog(editor: Editor) {
       link.href = URL.createObjectURL(blob);
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      editor.markSaved(bitmap);
       count('download');
       dialog.close();
     } catch (cause) {

@@ -13,7 +13,7 @@ vi.mock('./export', async (importOriginal) => ({
 
 const link = fakeElement();
 
-/** Opens the dialog on a picture, ready to be sent as PNG. */
+/** Opens the dialog on an edited picture, ready to be sent as PNG. */
 function openDialog() {
   const dialog = Object.assign(fakeElement(), {
     open: false,
@@ -25,30 +25,33 @@ function openDialog() {
   vi.stubGlobal('document', { body: fakeElement(), createElement: (tag: string) => tag === 'a' ? link : dialog });
   const editor = createEditor();
   editor.open({ bitmap: { width: 4, height: 3 } as ImageBitmap, name: 'cat.jpg' });
+  editor.commit('Rotate right', { width: 3, height: 4 } as ImageBitmap);
   openDownloadDialog(editor);
-  return { dialog, error: form.querySelector('[role=alert]')!, send: () => form.onsubmit!(new Event('submit') as SubmitEvent) };
+  return { dialog, editor, error: form.querySelector('[role=alert]')!, send: () => form.onsubmit!(new Event('submit') as SubmitEvent) };
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('counts a download once the browser has the file', async () => {
+it('counts a download, and the changes as saved, once the browser has the file', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:cat');
-  const { dialog, send } = openDialog();
+  const { dialog, editor, send } = openDialog();
   await send();
   expect(link).toMatchObject({ download: 'cat.png', href: 'blob:cat' });
   expect(count).toHaveBeenCalledExactlyOnceWith('download');
   expect(count).toHaveBeenCalledAfter(vi.mocked(link.click));
+  expect(editor.isUnsaved()).toBe(false);
   expect(dialog.open).toBe(false);
 });
 
-it('counts nothing when the download fails, and says so', async () => {
+it('counts nothing when the download fails, keeps the changes unsaved, and says so', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(URL, 'createObjectURL').mockImplementation(() => { throw new Error('no room'); });
-  const { dialog, error, send } = openDialog();
+  const { dialog, editor, error, send } = openDialog();
   await send();
   expect(link.click).not.toHaveBeenCalled();
   expect(count).not.toHaveBeenCalled();
+  expect(editor.isUnsaved()).toBe(true);
   expect(error.textContent).toBe('Could not download this picture. Try another format.');
   expect(dialog.open).toBe(true);
 });

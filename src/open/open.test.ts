@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEditor } from '../core/editor';
-import { attachDropAndPaste, openFile, openFileAnyway, OpenError } from './open';
+import { attachDropAndPaste, openFile, OpenError } from './open';
 
 function decoder(width = 1, height = 1) {
   const bitmap = { width, height, close: vi.fn() };
@@ -63,8 +63,8 @@ describe('opening pictures', () => {
 
   it('never passes unknown files to the browser, even on retry', async () => {
     const { decode } = decoder();
-    for (const open of [openFile, openFileAnyway]) {
-      await expect(open(text, createEditor())).rejects.toMatchObject({
+    for (const accepted of [{}, { tooLarge: true }]) {
+      await expect(openFile(text, createEditor(), accepted)).rejects.toMatchObject({
         name: 'OpenError', code: 'unsupported', message: expect.stringContaining('Try PNG'),
       });
     }
@@ -115,8 +115,71 @@ describe('opening pictures', () => {
       message: expect.stringMatching(/10000 × 6000.*60 megapixels.*open it anyway/),
     });
     expect(decode).not.toHaveBeenCalled();
-    await openFileAnyway(file, editor);
+    await openFile(file, editor, { tooLarge: true });
     expect(editor.picture()?.bitmap).toBe(bitmap);
+  });
+
+  it('asks before changes that aren’t downloaded are lost, and a yes to that is none to a large picture', async () => {
+    const { bitmap, decode } = decoder(10000, 6000);
+    const editor = createEditor();
+    const file = new File(['GIF89a', new Uint8Array([0x10, 0x27, 0x70, 0x17])], 'wide.gif');
+    const opened = { close: vi.fn() } as unknown as ImageBitmap;
+    const edited = { close: vi.fn() } as unknown as ImageBitmap;
+    editor.open({ bitmap: opened, name: 'first.png' });
+    editor.commit('Rotate right', edited);
+
+    await expect(openFile(file, editor)).rejects.toMatchObject({
+      code: 'unsaved', message: "Your changes to this picture aren't downloaded yet. Opening another one loses them.",
+    });
+    await expect(openFile(file, editor, { tooLarge: true })).rejects.toMatchObject({ code: 'unsaved' });
+    await expect(openFile(file, editor, { losing: edited })).rejects.toMatchObject({ code: 'too-large' });
+    expect(decode).not.toHaveBeenCalled();
+    expect(editor.picture()?.bitmap).toBe(edited);
+    await openFile(file, editor, { losing: edited, tooLarge: true });
+    expect(editor.picture()?.bitmap).toBe(bitmap);
+  });
+
+  it('asks nothing once the changes are downloaded', async () => {
+    const { bitmap } = decoder();
+    const editor = createEditor();
+    editor.open({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: 'first.png' });
+    const edited = { close: vi.fn() } as unknown as ImageBitmap;
+    editor.commit('Rotate right', edited);
+    editor.markSaved(edited);
+    await openFile(gif, editor);
+    expect(editor.picture()?.bitmap).toBe(bitmap);
+  });
+
+  it.each([
+    ['nothing had changed before', false],
+    ['the changes before it were given up', true],
+  ])('keeps a change made while the next picture was being decoded, when %s', async (_when, changed) => {
+    const { bitmap, decode } = decoder();
+    const editor = createEditor();
+    editor.open({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: 'first.png' });
+    if (changed) editor.commit('Rotate right', { close: vi.fn() } as unknown as ImageBitmap);
+    const edited = { close: vi.fn() } as unknown as ImageBitmap;
+    decode.mockImplementation(async () => {
+      editor.commit('Brightness +20', edited);
+      return bitmap;
+    });
+    await expect(openFile(gif, editor, { losing: editor.picture()?.bitmap })).rejects.toMatchObject({ code: 'unsaved' });
+    expect(editor.picture()?.bitmap).toBe(edited);
+    expect(bitmap.close).toHaveBeenCalledOnce();
+  });
+
+  it('asks about a change made while the file was read before it decodes the file', async () => {
+    const { decode } = decoder();
+    const editor = createEditor();
+    editor.open({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: 'first.png' });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 1, 0, 1])], 'small.jpg');
+    const slice = file.slice.bind(file);
+    vi.spyOn(file, 'slice').mockImplementation((start, end) => {
+      if (start === 2) editor.commit('Rotate right', { close: vi.fn() } as unknown as ImageBitmap);
+      return slice(start, end);
+    });
+    await expect(openFile(file, editor)).rejects.toMatchObject({ code: 'unsaved' });
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it('checks the decoded size too and frees only the rejected bitmap', async () => {
@@ -203,7 +266,7 @@ describe('drop and paste', () => {
 
   it.each([
     ['a newer drop', (listening: ReturnType<typeof listen>) => listening.drop(gif)],
-    ['Open anyway', (listening: ReturnType<typeof listen>) => openFileAnyway(gif, listening.editor)],
+    ['Open anyway', (listening: ReturnType<typeof listen>) => openFile(gif, listening.editor, { tooLarge: true })],
   ])('lets %s win over an older drop whose file is slower to read', async (_name, open) => {
     const { decode } = decoder();
     const listening = listen();

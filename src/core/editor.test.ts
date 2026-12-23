@@ -38,7 +38,34 @@ describe('editor history', () => {
     let undos = 0;
     while (editor.undoName()) { editor.undo(); undos++; }
     expect(undos).toBe(historyLimit);
+    expect(editor.isUnsaved()).toBe(true); // the first steps are part of the picture now, and were never downloaded
     expect(idOf(editor.picture()?.bitmap)).toBe(5);
+  });
+
+  it('knows which states leaving would lose: all but the opened picture and what was downloaded or copied', () => {
+    const editor = createEditor();
+    expect(editor.isUnsaved()).toBe(false);
+    editor.open({ bitmap: bitmap(0), name: 'a.png' });
+    expect(editor.isUnsaved()).toBe(false);
+
+    const rotated = bitmap(1);
+    editor.commit('Rotate right', rotated);
+    expect(editor.isUnsaved()).toBe(true);
+    editor.markSaved(rotated);
+    expect(editor.isUnsaved()).toBe(false);
+    editor.commit('Brightness +20', bitmap(2));
+    expect(editor.isUnsaved()).toBe(true);
+
+    editor.undo();
+    expect(editor.isUnsaved()).toBe(false);
+    editor.undo();
+    expect(editor.isUnsaved()).toBe(false);
+    editor.redo();
+    editor.redo();
+    expect(editor.isUnsaved()).toBe(true);
+
+    editor.open({ bitmap: bitmap(3), name: 'b.png' });
+    expect(editor.isUnsaved()).toBe(false);
   });
 
   it('tells listeners about every change', () => {
