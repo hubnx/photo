@@ -126,6 +126,17 @@ describe('resize rendering, registration, and CSS tokens', () => {
     expect(Object.keys(icons)).toContain(resizeTool.icon);
   });
 
+  it('has room for the height beside the width on the smallest sideways phone, at every interface size', () => {
+    const shellCss = readFileSync(new URL('../../shell/shell.css', import.meta.url), 'utf8');
+    const [, vw, least] = /\[data-layout='sideways-phone'\] \.shell-panel \{\s*width: min\(var\(--panel\), max\((\d+)vw, ([\d.]+)rem\)\)/.exec(shellCss)!.map(Number);
+    const [, field] = /\[data-layout='sideways-phone'\] \.resize-row > \[data-field\] \{ flex-basis: ([\d.]+)rem/.exec(resizeCss)!.map(Number);
+    for (const percent of [100, ...[...tokensCss.matchAll(/data-size='\w+'\] \{ font-size: (\d+)%/g)].map((m) => Number(m[1]))]) {
+      const rem = 16 * percent / 100;
+      const inside = Math.max(560 * vw! / 100, least! * rem) - 2 * rem - 1; // the body's padding on both sides and the panel's edge
+      expect(2 * field! * rem + 0.5 * rem, `${percent}%`).toBeLessThanOrEqual(inside);
+    }
+  });
+
   it('uses only design tokens, rem units, and no raw colors in resize.css', () => {
     const clean = resizeCss.replace(/\/\*[\s\S]*?\*\//g, '');
     const defined = new Set(Array.from(tokensCss.matchAll(/(--[a-z0-9-]+)\s*:/gi), (m) => m[1]));
@@ -185,6 +196,14 @@ function stubCanvas() {
 
 describe('resize panel single source of truth', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('gives the mode and its units one row and the two sizes the next, whatever the width', () => {
+    const ui = createFakePanel();
+    const close = resizeTool.open(ui.panel, createEditor(), {} as View);
+    const rows = ui.panel.innerHTML.split('<div class="resize-row">').slice(1);
+    expect(rows.map((row) => [...row.matchAll(/data-(?:group|field)="(\w+)"/g)].map((found) => found[1]))).toEqual([['mode', 'unit'], ['width', 'height']]);
+    close();
+  });
 
   it('keeps whole-pixel target across unit switches without drift (1000 px on 16,384 px)', () => {
     const ui = createFakePanel(), editor = createEditor();

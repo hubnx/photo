@@ -1,3 +1,4 @@
+import '../controls.css';
 import './upscale.css';
 import { CircleAlert, TriangleAlert, createElement, type IconNode } from 'lucide';
 import type { Editor, Tool } from '../../core/types';
@@ -45,10 +46,10 @@ export function createUpscaleTool(options: UpscaleToolOptions = {}): Tool {
       let lastBitmap: ImageBitmap | null = editor.picture()?.bitmap ?? null;
 
       const root = document.createElement('div');
-      root.className = 'upscale-panel';
+      root.className = 'upscale-panel tool-panel';
 
       const content = document.createElement('div');
-      content.className = 'upscale-content';
+      content.className = 'upscale-content tool-settings';
 
       const intro = document.createElement('p');
       intro.className = 'upscale-intro';
@@ -145,7 +146,7 @@ export function createUpscaleTool(options: UpscaleToolOptions = {}): Tool {
 
       // Foot: download size line, progress bar, main Upscale button + Cancel
       const foot = document.createElement('div');
-      foot.className = 'upscale-foot';
+      foot.className = 'upscale-foot tool-foot';
 
       const downloadNote = document.createElement('p');
       downloadNote.className = 'upscale-download-note';

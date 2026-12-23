@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { modelLicences } from '@hubnx/picture-models';
+import { modelLicences, type Job } from '@hubnx/picture-models';
+import { modelSpecFor } from '../../packages/picture-models/src/models';
 import viteConfig from '../../vite.config.ts';
 import { buildSitemap, FOOTER_LINKS, modelExtras, renderFooter, SITE_PAGES, SITE_URL } from './pages';
 
@@ -47,6 +48,16 @@ describe('footer links', () => {
     }
     expect(html).toContain('href="/privacy/" aria-current="page"');
   });
+});
+
+it('says on the privacy page where each model in use is downloaded from', () => {
+  const privacy = read('../../privacy/index.html');
+  const says = (job: Job) => [...new Set(modelSpecFor(job).files.map((file) => new URL(file.url, SITE_URL).host))].map((host) =>
+    (host === new URL(SITE_URL).host ? 'comes from this website' : `comes from Hugging Face (${host})`));
+  expect(says('remove-background')).toEqual(['comes from Hugging Face (huggingface.co)']);
+  expect(privacy).toContain(`The model that finds the subject of a picture ${says('remove-background')[0]}`);
+  expect(says('upscale')).toEqual(['comes from this website']);
+  expect(privacy).toContain(`The model that upscales ${says('upscale')[0]}.`);
 });
 
 describe('Vite multi-page build inputs', () => {

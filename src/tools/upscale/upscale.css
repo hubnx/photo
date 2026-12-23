@@ -1,24 +1,6 @@
 /* Upscale tool panel (docs/ui.md §2–5, §8–9).
    Uses only tokens from src/styles/tokens.css and rem units (1px allowed for hairlines). */
 
-.upscale-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  gap: var(--space-16);
-}
-
-.upscale-content {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  /* Shrinks and scrolls on short phones, so Upscale and Cancel below stay in view. */
-  min-height: 0;
-  gap: var(--space-16);
-  overflow-y: auto;
-}
-
 .upscale-intro,
 .upscale-empty {
   margin: 0;
@@ -91,7 +73,6 @@
   gap: var(--space-12);
   padding: var(--space-8) 0;
   border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
 }
 
 .upscale-size-label {
@@ -185,16 +166,6 @@
 .upscale-error-action {
   min-height: var(--height-small);
   padding: 0 var(--space-12);
-}
-
-/* Panel foot, always in view (§5) */
-.upscale-foot {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: var(--space-8);
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--line);
 }
 
 .upscale-download-note {

@@ -1,9 +1,9 @@
 import type { Editor } from '../core/types';
-import { OpenError } from './error';
+import { isQuestion, OpenError } from './error';
 import { sniffFormat, type Format } from './format';
 import { checkHeaderSize, sizeWarning } from './size';
 
-export { OpenError };
+export { isQuestion, OpenError };
 
 /** What the person has said Open anyway to. */
 export interface Accepted {
@@ -92,7 +92,7 @@ async function openFirst(
       { cause },
     );
     if (!transfer || !file) throw error;
-    console.error('open.transfer_failed', error);
+    if (!isQuestion(error)) console.error('open.transfer_failed', error);
     transfer.onError?.(error, file);
   }
 }

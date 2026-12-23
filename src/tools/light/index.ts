@@ -19,7 +19,7 @@ export const lightTool: Tool = {
 
     const root = make('div', 'tool-panel');
     const settings = make('div', 'tool-settings');
-    const autoButton = make('button', 'button button-secondary tool-toggle', 'Auto');
+    const autoButton = make('button', 'button button-secondary tool-toggle tool-auto', 'Auto');
     autoButton.type = 'button';
     autoButton.addEventListener('click', () => { auto = !auto; update(); });
     const note = make('p', 'tool-note');

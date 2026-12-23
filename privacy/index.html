@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Privacy — hubnx Photo</title>
-    <meta name="description" content="How hubnx Photo handles your pictures and your privacy: your pictures never leave your computer, and we count jobs, not people." />
+    <meta name="description" content="How hubnx Photo handles your pictures and your privacy: your pictures never leave your device, and we count jobs, not people." />
     <link rel="stylesheet" href="/src/site/page.css" />
   </head>
   <body class="site-page">
@@ -12,13 +12,16 @@
     <main class="site-main">
       <div class="site-wrap">
         <h1>Privacy</h1>
+        <p class="site-muted">Updated December 22, 2026.</p>
         <ul class="site-list">
-          <li><strong>Your pictures never leave your computer.</strong> Every edit runs in your browser. Nothing is uploaded.</li>
-          <li><strong>Models download from their publishers</strong> and are cached by your browser so they work offline.</li>
-          <li><strong>No account, no cookies, no tracking.</strong> We do not ask you to sign in or run analytics trackers.</li>
+          <li><strong>Your pictures never leave your device.</strong> Every edit runs in your browser. Nothing is uploaded, and we can't see your pictures.</li>
+          <li><strong>No account, no cookies, no tracking, no ads.</strong> Your browser remembers your theme, the size of the text and buttons, and whether your graphics card can run the AI models. It sends none of that to us.</li>
+          <li><strong>The AI models come to your device.</strong> The first time a tool needs one, your browser downloads it and keeps it, so the tool then works offline. The model that finds the subject of a picture comes from Hugging Face (huggingface.co), which receives your internet address, as every website you visit does. The model that upscales comes from this website.</li>
           <li><strong>We count jobs, not people.</strong> When you open a picture, finish a job or download the result, the page asks our server for one small file, <a href="/count.txt">count.txt</a>, with only the job's name in the address. It does the same when it tells you that your browser can't open a HEIC photo. Doing the same job again sends nothing until you open another picture. Our log keeps the date, the time and the address of each file asked for, and nothing else: no IP address, no browser name, nothing about you or what is in your picture. We delete the log after 30 days and keep only the daily totals.</li>
-          <li><strong>Feedback form (coming):</strong> when added, it will send only what you type and choose to include.</li>
+          <li><strong>Amazon Web Services delivers this website for us.</strong> Like any web host, it receives your internet address to do that. Our log leaves it out.</li>
+          <li><strong>Mail you send us</strong> at <a href="mailto:photo@hubnx.com">photo@hubnx.com</a> we keep to answer you. Ask us there to delete it.</li>
         </ul>
+        <p>hubnx Photo is provided by HubNX, Inc., the company behind Hub Nexus.</p>
       </div>
     </main>
     <!--site-footer-->

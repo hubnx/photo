@@ -6,9 +6,12 @@
 .tool-note, .tool-error { margin: 0; }
 .tool-note { color: var(--muted); }
 .tool-error { color: var(--wrong); }
-.tool-toggle[aria-pressed='true'] { background: var(--selected); color: var(--accent-ink); font-weight: 600; }
+/* Pressed in, it shows so under the pointer too, which a finger leaves where it tapped. */
+.tool-toggle[aria-pressed='true'], .button.tool-toggle[aria-pressed='true']:hover { background: var(--selected); color: var(--accent-ink); font-weight: 600; }
 
-.tool-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-8); padding-block-start: var(--space-12); border-block-start: 1px solid var(--line); }
+/* Clear of a tablet's home bar; under a phone's panel stands the tools row, which clears it. */
+.tool-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-8); padding-block: var(--space-12) env(safe-area-inset-bottom); border-block-start: 1px solid var(--line); }
+.shell[data-layout='narrow'] .tool-foot { padding-block-end: 0; }
 .tool-buttons { display: flex; align-items: center; gap: var(--space-8); }
 .tool-buttons .button-main { flex: 1; min-height: var(--height-main); }
 
@@ -40,10 +43,25 @@
 .tool-track input::-moz-range-track { background: none; }
 .tool-track input::-moz-range-thumb { box-sizing: border-box; width: 1.25rem; height: 1.25rem; border: 0.125rem solid var(--page); border-radius: var(--radius-pill); background: var(--accent); }
 
-/* An upright phone's panel is a third of its height: each slider takes one line, its track between the name and the
-   number. Sideways the panel stands beside the picture, high and too narrow for that: there the track keeps its own line. */
+/* The ring goes round the thumb: round the whole track it would run into the number. */
+.tool-track input:focus-visible { outline: none; }
+.tool-track input:focus-visible::-webkit-slider-thumb { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
+.tool-track input:focus-visible::-moz-range-thumb { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
+
+/* An upright phone's panel has little height: each slider takes one line, its track between the name and the number, and
+   Auto stands beside the panel's title, left of its close button. */
 .shell[data-layout='narrow'] .tool-slider { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
 .shell[data-layout='narrow'] .tool-track { grid-area: 1 / 2; }
+.shell[data-layout='narrow'] .tool-settings { gap: var(--space-4); }
+.shell[data-layout='narrow'] .tool-auto { position: absolute; inset-block-start: var(--space-4); inset-inline-end: calc(var(--space-12) + var(--touch) + var(--space-8)); }
+
+/* Sideways the panel stands beside the picture, too narrow for a slider on one line and too low for title, settings and
+   foot at once: all of it scrolls, and the foot alone stays in view. */
+.shell[data-layout='sideways-phone'] .shell-panel:has(.tool-panel) { overflow-y: auto; scroll-padding-block-end: 5rem; }
+.shell[data-layout='sideways-phone'] .shell-panel-body:has(> .tool-panel),
+.shell[data-layout='sideways-phone'] .tool-panel, .shell[data-layout='sideways-phone'] .tool-settings { flex: 1 0 auto; overflow-y: visible; }
+.shell[data-layout='sideways-phone'] .tool-foot { position: sticky; inset-block-end: 0; margin-block-end: calc(-1 * var(--space-12)); padding-block-end: max(var(--space-12), env(safe-area-inset-bottom)); background: var(--surface); }
+.shell[data-layout='sideways-phone'] .tool-buttons .button:not(.button-icon) { padding-inline: var(--space-8); }
 
 /* The changed picture, over the stage's own. */
 .tool-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: var(--checks); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

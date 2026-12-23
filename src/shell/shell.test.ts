@@ -46,6 +46,15 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   drop(gone);
   await says("couldn't read this picture");
   expect(words(alert)).toContain('Open anyway');
+  // First in its card, so in view however low the screen, and it can be put away: on a phone the settings wait behind it.
+  expect(elements.find((el) => el.className === 'shell-start')!.childrenList[0]).toBe(alert);
+  const dismiss = elements.find((el) => el.getAttribute('aria-label') === 'Dismiss message')!;
+  expect(alert.childrenList).toContain(dismiss);
+  dismiss.dispatchEvent(new Event('click'));
+  expect([alert.hidden, words(alert).trim(), editor.picture()]).toEqual([true, '', null]);
+
+  drop(wide);
+  await says('Open anyway');
   elements.findLast((el) => el.textContent === 'Open anyway')!.dispatchEvent(new Event('click'));
   await vi.waitFor(() => expect(editor.picture()?.name).toBe(wide.name), { timeout: 10_000 });
   expect(alert.hidden).toBe(true);
@@ -547,12 +556,15 @@ it('has nothing in the top bar to open another picture with while there is none'
 it('drops the large-picture question when another picture is opened directly', async ({ onTestFinished }) => {
   onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  const { editor, shell, banner } = mountWithPicture();
+  const { elements, editor, shell, banner } = mountWithPicture();
+  // The styles make room for the question by asking whether this holds anything.
+  const question = elements.find((el) => el.className === 'shell-question')!;
 
   dropTooLarge();
-  await vi.waitFor(() => expect(words(banner)).toContain('60 megapixels'), { timeout: 10_000 });
+  await vi.waitFor(() => expect(words(question)).toContain('60 megapixels'), { timeout: 10_000 });
   editor.open({ bitmap: makeBitmap(), name: 'second.png' });
   expect(banner.hidden).toBe(true);
+  expect(question).toHaveProperty('childrenList', []);
 
   shell.destroy();
 });
@@ -621,6 +633,7 @@ it('asks before a drop or a closed tab loses changes, each question on its own',
   editor.commit('Rotate right', makeBitmap());
   shell.destroy();
   expect(leave()).toBe(false);
+  expect(console.error).not.toHaveBeenCalled(); // a question is no failure
 });
 
 /** A clipboard that takes the PNG it is handed, and a canvas that makes one. */

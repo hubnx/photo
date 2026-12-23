@@ -1,3 +1,4 @@
+import '../controls.css';
 import './remove-background.css';
 import { Check, CircleAlert, createElement, Images, type IconNode } from 'lucide';
 import type { Progress } from '@hubnx/picture-models';
@@ -70,7 +71,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
   let isDisposed = false;
 
   const root = document.createElement('div');
-  root.className = 'rb-panel';
+  root.className = 'rb-panel tool-panel';
 
   // Guidance line when no picture is open
   const intro = document.createElement('p');
@@ -211,7 +212,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
 
   // Sticky foot: first-run download notice and main action / Cancel (§5)
   const foot = document.createElement('div');
-  foot.className = 'rb-foot';
+  foot.className = 'rb-foot tool-foot';
 
   const sizeNotice = document.createElement('p');
   sizeNotice.className = 'rb-notice';
@@ -252,7 +253,10 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
 
   foot.append(sizeNotice, runButton, cancelButton);
   // Messages come first so a phone's short panel doesn't hide them behind the foot.
-  root.append(progressBox, errorBox, statusBox, intro, backdropSection, batchSection, foot);
+  const settings = document.createElement('div');
+  settings.className = 'rb-settings tool-settings';
+  settings.append(progressBox, errorBox, statusBox, intro, backdropSection, batchSection);
+  root.append(settings, foot);
   panel.replaceChildren(root);
 
   function syncBackdrop(): void {
@@ -387,9 +391,9 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
       statusBox.hidden = true;
     }
 
-    // Messages sit at the panel's top: a new one comes into view when the person had scrolled down to the batch button.
+    // Messages sit at the settings' top: a new one comes into view when the person had scrolled down to the batch button.
     const message = [progressBox, errorBox, statusBox].find((box) => !box.hidden) ?? null;
-    if (message && message !== shownMessage) panel.scrollTop = 0;
+    if (message && message !== shownMessage) message.scrollIntoView({ block: 'nearest' });
     shownMessage = message;
   }
 

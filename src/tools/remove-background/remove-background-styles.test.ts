@@ -29,14 +29,6 @@ describe('remove-background.css design token hygiene', () => {
     expect(disallowed).toEqual([]);
   });
 
-  it('sticks the action footer to the panel bottom above the phone safe area', () => {
-    const footRule = cleanCss.match(/\.rb-foot\s*\{([^}]+)\}/)?.[1] ?? '';
-    expect(footRule).toMatch(/position\s*:\s*sticky/);
-    expect(footRule).toMatch(/bottom\s*:\s*0\b/);
-    expect(footRule).toMatch(/env\(safe-area-inset-bottom\)/);
-    expect(footRule).toMatch(/background\s*:\s*var\(--surface\)/);
-  });
-
   const rule = (selector: string) => {
     const start = cleanCss.indexOf(`${selector} {`);
     return start < 0 ? '' : cleanCss.slice(start, cleanCss.indexOf('}', start));
@@ -45,11 +37,6 @@ describe('remove-background.css design token hygiene', () => {
     const start = cleanCss.indexOf(`@media (${query})`);
     return start < 0 ? '' : cleanCss.slice(start, cleanCss.indexOf('\n}', start));
   };
-
-  it('keeps the phone foot short, without a second safe-area inset', () => {
-    const narrow = rule(".shell[data-layout='narrow'] .rb-foot");
-    expect(narrow).toContain('padding-block: var(--space-8)');
-  });
 
   it('draws the progress track on Surface and stops the sweep for reduced motion', () => {
     expect(rule('.rb-progress-track')).toContain('background: var(--surface);');

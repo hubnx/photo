@@ -115,6 +115,7 @@ interface StubElement extends EventTarget {
   getClientRects(): unknown[];
   getBoundingClientRect(): { left: number; top: number; width: number; height: number };
   focus(): void;
+  scrollIntoView(): void;
   click(): void;
   getContext(): null;
 }
@@ -202,6 +203,7 @@ function setupDom() {
       closest: () => null,
       getClientRects: () => [],
       getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+      scrollIntoView() {},
       focus() {},
       click() {
         el.dispatchEvent(new Event('click'));
@@ -1272,7 +1274,7 @@ describe('panel batch, Cancel and error', () => {
       'Try a picture with a clearer subject and background.',
     );
     expect(count.writes).toBe(1);
-    expect(byClass('rb-panel').children.slice(0, 3).map((el) => el.className)).toEqual([
+    expect(byClass('rb-settings').children.slice(0, 3).map((el) => el.className)).toEqual([
       'rb-progress',
       'rb-error',
       'rb-status',
@@ -1281,25 +1283,20 @@ describe('panel batch, Cancel and error', () => {
     close();
   });
 
-  it('scrolls the panel up to a new message, and leaves it alone otherwise', async () => {
+  it('brings a new message into view, once', async () => {
     const dom = setupDom();
     const editor = createEditor();
     editor.open({ bitmap: makeBitmap('cat'), name: 'cat.png' });
-    const { panel, byClass, close } = openToolPanel(dom, editor);
+    const { byClass, close } = openToolPanel(dom, editor);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockedRemoveBackground.mockRejectedValueOnce(new PictureModelsError('empty-mask', 'blank'));
-
-    panel.scrollTop = 120;
-    editor.setBackdrop({ kind: 'colour', colour: '#ffffff' });
-    expect(panel.scrollTop).toBe(120);
+    const comesIntoView = vi.fn();
+    Object.assign(byClass('rb-error'), { scrollIntoView: comesIntoView });
 
     byClass('rb-run').click();
     await vi.waitFor(() => expect(byClass('rb-error').hidden).toBe(false), { timeout: 10_000 });
-    expect(panel.scrollTop).toBe(0);
-
-    panel.scrollTop = 120;
     editor.setBackdrop({ kind: 'colour', colour: '#000000' });
-    expect(panel.scrollTop).toBe(120);
+    expect(comesIntoView).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' });
     close();
   });
 

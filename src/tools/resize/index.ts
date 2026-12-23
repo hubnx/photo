@@ -1,3 +1,4 @@
+import '../controls.css';
 import './resize.css';
 import type { Editor, Tool } from '../../core/types';
 import {
@@ -81,17 +82,17 @@ export const resizeTool: Tool = {
     let anchor: AnchorId = 'center', lastBitmap: ImageBitmap | null = null, runError: string | null = null;
     let target: PixelSize | null = null;
 
-    panel.innerHTML = `<form class="resize-panel" novalidate><div class="resize-content">
+    panel.innerHTML = `<form class="resize-panel tool-panel" novalidate><div class="resize-content tool-settings">
       <p class="resize-empty">Open a picture to resize it.</p>
-      <div class="resize-segmented" role="radiogroup" aria-label="Resize mode" data-group="mode">
+      <div class="resize-row"><div class="resize-segmented" role="radiogroup" aria-label="Resize mode" data-group="mode">
         <button type="button" class="resize-segment" role="radio" data-value="resize">Resize</button>
         <button type="button" class="resize-segment" role="radio" data-value="canvas">Canvas size</button>
       </div>
       <div class="resize-segmented" role="radiogroup" aria-label="Units" data-group="unit">
         <button type="button" class="resize-segment" role="radio" data-value="px" aria-label="Pixels">px</button>
         <button type="button" class="resize-segment" role="radio" data-value="%" aria-label="Percent">%</button>
-      </div>
-      ${fieldHtml('width', 'Width', id)}${fieldHtml('height', 'Height', id)}
+      </div></div>
+      <div class="resize-row">${fieldHtml('width', 'Width', id)}${fieldHtml('height', 'Height', id)}</div>
       <label class="resize-lock"><input type="checkbox" checked><span>Keep proportions</span></label>
       <div class="resize-preview"><span class="resize-label">New size</span><span data-preview></span></div>
       <div class="resize-group" data-anchor-wrap>
@@ -100,7 +101,7 @@ export const resizeTool: Tool = {
           ${ANCHORS.map((a) => `<button type="button" class="resize-anchor" role="radio" data-value="${a.id}" aria-label="${a.label}" title="${a.label}"></button>`).join('')}
         </div>
       </div>
-    </div><div class="resize-foot">
+    </div><div class="resize-foot tool-foot">
       <p class="resize-error" role="alert" hidden></p>
       <button type="submit" class="button button-main resize-submit"></button>
     </div></form>`;

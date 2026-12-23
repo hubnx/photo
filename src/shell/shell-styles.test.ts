@@ -12,6 +12,9 @@ function stripComments(css: string): string {
 
 describe('shell.css design token hygiene', () => {
   const cleanShell = stripComments(shellCss);
+  /** What every rule for exactly this selector says, one after the other. */
+  const styles = (selector: string) => [...cleanShell.matchAll(/([^{}]*)\{([^{}]*)\}/g)]
+    .filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(selector)).map((m) => m[2]).join('');
 
   it('references only CSS custom properties defined in src/styles/tokens.css', () => {
     const defined = new Set(Array.from(tokensCss.matchAll(/(--[a-z0-9-]+)\s*:/gi), (m) => m[1]));
@@ -43,11 +46,15 @@ describe('shell.css design token hygiene', () => {
   });
 
   it('lets one scroll to the first line of a message taller than its banner', () => {
-    const rules = [...cleanShell.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter((m) => /\.shell-error(?![\w-])/.test(m[1]!));
-    const styles = (selector: string) => rules.filter((m) => m[1]!.trim().split(/\s*,\s*/).includes(selector)).map((m) => m[2]).join('');
     expect(styles('.shell-error')).toMatch(/overflow-y:\s*auto/);
     expect(styles('.shell-error')).toMatch(/align-items:\s*flex-start/);
     expect(styles('.shell-error > *')).toMatch(/margin-block:\s*auto/);
+  });
+
+  it('keeps the tools of a phone off each other, and gives a question the whole room', () => {
+    expect(styles(".shell[data-layout='narrow'] .shell-rail-group")).toMatch(/flex-shrink:\s*0/);
+    const [, gone] = /\.shell:is\(\[data-layout='narrow'\], \[data-layout='sideways-phone'\]\):has\(\.shell-question:not\(:empty\)\) :is\(([^{]*)\) \{\s*display: none;\s*\}/.exec(cleanShell)!;
+    expect(gone!.split(', ')).toEqual(['.shell-panel', '.shell-start > :not(.shell-start-error)', '.shell-stage > .shell-open-button']);
   });
 
   it("lets the overlay's children take pointer events", () => {
@@ -69,6 +76,10 @@ describe('shell.css design token hygiene', () => {
     expect(phone).toMatch(/\.shell\[data-layout\] \.shell-brand:has\(> \.shell-open-another:not\(\[hidden\]\)\) > :not\(\.shell-open-another\)\s*\{\s*display:\s*none/);
     expect(phone).toMatch(/\[data-size\] \.shell\[data-layout\] \.shell-download span\s*\{\s*display:\s*none/);
     expect(phone).toMatch(/\[data-size\] \.shell\[data-layout\] \.shell-download svg\s*\{\s*display:\s*inline/);
+    // Before a picture is open there is neither a folder button nor anything to undo: sideways at any width.
+    const nothingOpen = (layout: string) => styles(`.shell[data-layout='${layout}'] .shell-brand:has(> .shell-open-another[hidden]) + .shell-center`);
+    expect([nothingOpen('narrow'), nothingOpen('sideways-phone')]).toEqual([expect.stringMatching(/display:\s*none/), expect.stringMatching(/display:\s*none/)]);
+    expect(phone.slice(0, phone.indexOf('\n}'))).not.toContain('sideways-phone');
     // On a wider one the name is cut short before it pushes the button over Undo.
     const name = cleanShell.match(/([^{}]*\.shell-app-name)\s*\{([^}]*text-overflow:\s*ellipsis[^}]*)\}/);
     expect(name?.[1]?.trim().split(/\s*,\s*/)).toEqual(["narrow", "sideways-phone"].map((layout) => `.shell[data-layout='${layout}'] .shell-app-name`));

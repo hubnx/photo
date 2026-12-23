@@ -104,14 +104,6 @@ describe('upscale.css design token hygiene and layout rules', () => {
     expect(disallowed).toEqual([]);
   });
 
-  it('lets the settings shrink and scroll and pins the footer, so the buttons stay in view on short phones', () => {
-    const contentRule = cssRule(cleanCss, '.upscale-content');
-    expect(contentRule).toMatch(/overflow-y:\s*auto/);
-    expect(contentRule).toMatch(/min-height:\s*0/);
-    expect(cssRule(cleanCss, '.upscale-panel')).toMatch(/min-height:\s*0/);
-    expect(cssRule(cleanCss, '.upscale-foot')).toMatch(/flex-shrink:\s*0/);
-  });
-
   it('sets warnings and errors at 14 px and uses 13 px only for wide-layout labels', () => {
     expect(cssRule(cleanCss, '.upscale-warning')).toMatch(/font-size:\s*var\(--size-14\)/);
     expect(cssRule(cleanCss, '.upscale-error')).toMatch(/font-size:\s*var\(--size-14\)/);

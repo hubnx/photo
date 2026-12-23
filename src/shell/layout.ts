@@ -7,11 +7,12 @@ export const LAYOUT_BREAKPOINTS = {
   sidewaysMaxHeight: 500,
 } as const;
 
-export function startScreen({ width, finePointer }: { width: number; finePointer: boolean }) {
-  const floating = width < LAYOUT_BREAKPOINTS.mediumWidth;
+/** By the layout, not the width: a large phone on its side is wider than a small tablet. */
+export function startScreen({ layout, finePointer }: { layout: ShellLayout; finePointer: boolean }) {
+  const floating = layout === 'narrow' || layout === 'sideways-phone';
   return {
     floating,
-    title: floating && !finePointer ? 'Paste a picture' : 'Drop a picture here',
+    title: floating && !finePointer ? 'Edit a picture' : 'Drop a picture here',
   };
 }
 

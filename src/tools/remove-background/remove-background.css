@@ -1,14 +1,6 @@
 /* Remove background tool panel styles (docs/ui.md §2–5, §8).
    Uses only tokens from src/styles/tokens.css and rem units (1px allowed for hairlines). */
 
-.rb-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-16);
-  flex: 1 0 auto;
-  min-height: 100%;
-}
-
 .rb-intro,
 .rb-notice {
   margin: 0;
@@ -32,10 +24,10 @@
   line-height: 1.5;
 }
 
-/* 4-way segmented choice for edge-checking backdrop (§5: all visible, one press) */
+/* 4-way segmented choice for edge-checking backdrop (§5: all visible, one press); two by two where four don't fit. */
 .rb-segmented {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr));
   gap: var(--space-4);
   padding: var(--space-4);
   background: var(--surface-2);
@@ -220,21 +212,6 @@
   gap: var(--space-12);
 }
 
-/* Panel foot: Remove background / Cancel sticks to the foot, above phone safe area (§4, §5) */
-.rb-foot {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  margin-top: auto;
-  margin-inline: calc(-1 * var(--space-16));
-  margin-bottom: calc(-1 * var(--space-16));
-  padding: var(--space-12) var(--space-16) calc(var(--space-16) + env(safe-area-inset-bottom));
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-}
-
 .rb-run,
 .rb-cancel {
   width: 100%;
@@ -260,6 +237,12 @@
   min-height: var(--height);
 }
 
+/* Its words are long for a narrow panel: they may take two lines. */
+.button.rb-batch {
+  padding: var(--space-4) var(--space-8);
+  white-space: normal;
+}
+
 .rb-batch svg {
   width: 1rem;
   height: 1rem;
@@ -278,7 +261,3 @@
   height: var(--touch);
 }
 
-/* A short phone panel: less space around the button. The tools row under it already clears the safe area. */
-.shell[data-layout='narrow'] .rb-foot {
-  padding-block: var(--space-8);
-}

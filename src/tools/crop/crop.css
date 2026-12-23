@@ -8,7 +8,7 @@
 .crop-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); }
 .crop-number { display: grid; gap: var(--space-4); font-size: var(--size-12); color: var(--muted); }
 .crop-number .tool-number { padding-inline: var(--space-4); font-size: var(--size-14); }
-.crop-number input { width: 100%; }
+.crop-number .tool-number input { width: 100%; } /* named so, or controls.css, which may come later, wins */
 
 /* A phone's panel is a third of its height: the shapes in one row, and the turns by their icons. */
 .shell[data-layout='narrow'] .crop-shapes { grid-template-columns: repeat(6, auto); overflow-x: auto; }
@@ -16,6 +16,10 @@
 .shell[data-layout='narrow'] .crop-turns { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .shell[data-layout='narrow'] .crop-turns .button { min-height: var(--height); }
 .shell[data-layout='narrow'] .crop-turns span { display: none; }
+
+/* Sideways the panel is too narrow for three words or four numbers in a row at full size. */
+.shell[data-layout='sideways-phone'] .crop-shapes .button { font-size: var(--size-12); }
+.shell[data-layout='sideways-phone'] .crop-numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* Left and right here are the picture's own, whichever way the page reads. */
 .crop-view { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -27,13 +31,15 @@
 
 /* A handle is its mark, and around it what a finger or the mouse takes hold of, 44 or 32 px wide. Both lie on the frame
    (the handle itself has no place), so the percentages are the frame's. On a small frame the hold moves outwards: at
-   most a quarter of the frame's width and height lies under it, and the middle can still be dragged. */
+   most a quarter of the frame's width and height lies under it, and the middle can still be dragged, also where a mark
+   covers it. */
 .crop-handle { --under: min(var(--height-small) / 2, 25%); }
 .crop-handle::before, .crop-handle::after { content: ''; position: absolute; }
 .crop-handle::before { width: var(--height-small); height: var(--height-small); }
 .crop-handle::after {
   top: 50%; left: 50%; width: 0.75rem; height: 0.75rem; transform: translate(-50%, -50%);
   box-sizing: border-box; background: var(--mark); border: 1px solid var(--mark-edge); border-radius: 0.125rem;
+  pointer-events: none;
 }
 .crop-handle[data-handle='n']::before, .crop-handle[data-handle='s']::before { left: calc(50% - var(--height-small) / 2); }
 .crop-handle[data-handle='w']::before, .crop-handle[data-handle='e']::before { top: calc(50% - var(--height-small) / 2); }

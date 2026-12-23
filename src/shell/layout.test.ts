@@ -2,16 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { pickLayout, startScreen } from './layout';
 
 describe('start screen', () => {
-  it('floats Open below 900 px and suggests paste only without a fine pointer', () => {
-    expect(startScreen({ width: 320, finePointer: false })).toEqual({
-      floating: true, title: 'Paste a picture',
-    });
-    expect(startScreen({ width: 899, finePointer: true })).toEqual({
-      floating: true, title: 'Drop a picture here',
-    });
-    expect(startScreen({ width: 900, finePointer: false })).toEqual({
-      floating: false, title: 'Drop a picture here',
-    });
+  it('floats Open on a phone, a large one on its side too, and says Drop only where there is a fine pointer', () => {
+    const at = (width: number, height: number, finePointer: boolean) => startScreen({ layout: pickLayout(width, height), finePointer });
+    for (const [width, height] of [[320, 568], [899, 1100], [568, 320], [920, 420]] as const) {
+      expect(at(width, height, false)).toEqual({ floating: true, title: 'Edit a picture' });
+      expect(at(width, height, true)).toEqual({ floating: true, title: 'Drop a picture here' });
+    }
+    expect(at(900, 700, false)).toEqual({ floating: false, title: 'Drop a picture here' });
   });
 });
 

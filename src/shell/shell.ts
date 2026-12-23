@@ -2,7 +2,7 @@ import { count } from '../core/count';
 import { drawPicture } from '../core/draw';
 import type { CloseTool, Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
-import { attachDropAndPaste, openFile, type Accepted, type OpenError } from '../open/open';
+import { attachDropAndPaste, isQuestion, openFile, type Accepted, type OpenError } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
@@ -453,14 +453,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   const startPrivacy = document.createElement('p');
   startPrivacy.className = 'shell-start-privacy';
-  startPrivacy.textContent = 'Your picture stays on this computer.';
+  startPrivacy.textContent = 'Your picture stays on this device.';
 
   const startError = document.createElement('p');
   startError.className = 'shell-start-error';
   startError.setAttribute('role', 'alert');
   startError.hidden = true;
 
-  startCard.append(startIcon, startTitle, openButton, startHint, startPrivacy, startError);
+  startCard.append(startError, startIcon, startTitle, openButton, startHint, startPrivacy); // what just happened comes first
 
   // Picture viewport
   const viewport = document.createElement('div');
@@ -522,13 +522,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const errorText = document.createElement('span');
   const errorMessage = document.createElement('span');
   const errorQuestion = document.createElement('span');
+  errorQuestion.className = 'shell-question';
   errorText.append(errorMessage, ' ', errorQuestion);
-  const errorBannerDismiss = document.createElement('button');
-  errorBannerDismiss.type = 'button';
-  errorBannerDismiss.className = 'button button-icon shell-error-dismiss';
-  errorBannerDismiss.setAttribute('aria-label', 'Dismiss message');
-  errorBannerDismiss.title = 'Dismiss message';
-  errorBannerDismiss.append(createIcon('x', { size: 16 }));
+  const errorDismiss = document.createElement('button');
+  errorDismiss.type = 'button';
+  errorDismiss.className = 'button button-icon shell-error-dismiss';
+  errorDismiss.setAttribute('aria-label', 'Dismiss message');
+  errorDismiss.title = 'Dismiss message';
+  errorDismiss.append(createIcon('x', { size: 16 }));
 
   // Busy live region
   const busyLine = document.createElement('div');
@@ -545,7 +546,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   // --- State helpers ---
   const finePointer = window.matchMedia('(pointer: fine)');
   function syncStartScreen(): void {
-    const { floating, title } = startScreen({ width: window.innerWidth, finePointer: finePointer.matches });
+    const { floating, title } = startScreen({ layout: currentLayout, finePointer: finePointer.matches });
     startTitle.textContent = title;
     startHint.hidden = floating;
     if (floating && openButton.parentElement !== stage) startCard.after(openButton);
@@ -621,7 +622,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     (button ? errorQuestion : errorMessage).replaceChildren(text);
     const box = editor.picture() ? errorBanner : startError;
     // Once, not at each message: a button taken out and put back loses the keyboard.
-    if (box !== messageBox) box.replaceChildren(errorIcon, errorText, ...(box === errorBanner ? [errorBannerDismiss] : []));
+    if (box !== messageBox) box.replaceChildren(errorIcon, errorText, errorDismiss);
     messageBox = box;
     box.hidden = false;
   }
@@ -922,7 +923,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   function showOpenError(error: OpenError, file: File, accepted: Accepted = {}) {
     if (error.code === 'heic') count('heic-note');
-    if (error.code !== 'too-large' && error.code !== 'unsaved') return showError(error.message);
+    if (!isQuestion(error)) return showError(error.message);
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'button button-secondary';
@@ -950,7 +951,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     try {
       await openFile(file, editor, accepted);
     } catch (error) {
-      console.error('shell.open_failed', error);
+      if (!isQuestion(error)) console.error('shell.open_failed', error);
       showOpenError(error as OpenError, file, accepted);
     }
   }
@@ -1155,7 +1156,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   for (const button of [openButton, openAnotherButton]) button.addEventListener('click', onOpenClick, { signal });
   downloadButton.addEventListener('click', onDownloadClick);
   panelClose.addEventListener('click', onPanelCloseClick);
-  errorBannerDismiss.addEventListener('click', onErrorDismissClick);
+  errorDismiss.addEventListener('click', onErrorDismissClick);
   fileInput.addEventListener('change', onFileChange);
   document.addEventListener('pointerdown', onDocumentPointerDown);
   window.addEventListener('keydown', onWindowKeyDown);
@@ -1213,7 +1214,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       redoButton.removeEventListener('click', onRedoClick);
       downloadButton.removeEventListener('click', onDownloadClick);
       panelClose.removeEventListener('click', onPanelCloseClick);
-      errorBannerDismiss.removeEventListener('click', onErrorDismissClick);
+      errorDismiss.removeEventListener('click', onErrorDismissClick);
       fileInput.removeEventListener('change', onFileChange);
       document.removeEventListener('pointerdown', onDocumentPointerDown);
       window.removeEventListener('keydown', onWindowKeyDown);
