@@ -1,6 +1,6 @@
 import { applyTable, type Levels } from '../../adjust';
 import type { Tool } from '../../core/types';
-import { bitmapToPixels, createFoot, createSlider, make } from '../controls';
+import { bitmapToPixels, createFoot, createSlider, make, TOO_LARGE } from '../controls';
 import { changeBitmap, openPreview, type Change } from '../preview';
 import { autoLight, lightStep, lightTable, type Sliders } from './ops';
 
@@ -81,7 +81,7 @@ export const lightTool: Tool = {
         return true;
       } catch (error) {
         console.error('light.apply_failed', error);
-        foot.showError('This picture is too large for this browser to change. Resize it first, then try again.');
+        foot.showError(TOO_LARGE);
         return false;
       }
     }
@@ -94,7 +94,6 @@ export const lightTool: Tool = {
     update();
 
     const close = () => {
-      apply(); // Undo takes it back in one press; lost, it would have to be set again
       stop();
       preview.close();
     };

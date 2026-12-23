@@ -89,16 +89,13 @@ it('says so when Auto finds nothing to change, and leaves it out of the step', (
   expect(editor.undoName()).toBe('Brightness +20');
 });
 
-it('makes a change that still waits when it closes, or when the shell asks for it', () => {
+it('makes a change that still waits when the shell asks for it', () => {
   const { editor, close, set, picture } = openLight(50, 100, 200);
   expect(close.finish!()).toBe(true);
   expect(editor.undoName()).toBeNull();
   set(1, 100);
   expect(close.finish!()).toBe(true);
   expect(editor.undoName()).toBe('Contrast +100');
-  set(0, 20);
-  close();
-  expect(editor.undoName()).toBe('Brightness +20');
   const kept = picture();
   close();
   expect(picture()).toEqual(kept);

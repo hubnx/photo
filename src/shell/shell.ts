@@ -796,6 +796,11 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   function closeActiveTool(): void {
     if (activeCleanup) {
       try {
+        // A change that waits is made: Undo takes it back in one press; lost, it would have to be set again. When there
+        // is no room for it the tool closes all the same: the way out is Resize, another tool.
+        if (activeCleanup.finish?.() === false) {
+          showError(`This picture is too large for this browser, so ${activeTool?.name} wasn't applied. Resize it first, then try again.`);
+        }
         activeCleanup();
       } catch (error) {
         console.error('shell.tool_close_failed', { id: activeTool?.id, error });
@@ -934,9 +939,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     if (file) void openPicture(file);
   };
 
+  /** The person has moved on to another file. */
+  function startOpening(): void {
+    clearError(); // the last one's message or question is over
+    activeCleanup?.finish?.(); // made now, a change that waits counts among those that would be lost
+  }
+
   async function openPicture(file: File, accepted: Accepted = {}) {
-    // The person has moved on to this file: the last one's message or question is over.
-    clearError();
+    startOpening();
     try {
       await openFile(file, editor, accepted);
     } catch (error) {
@@ -1155,7 +1165,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   document.documentElement.addEventListener('dragleave', onDragLeave);
   document.documentElement.addEventListener('drop', onDragFinish);
 
-  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, clearError);
+  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, startOpening);
   const stopEditor = editor.onChange(syncEditorState);
 
   const panelObserver = new MutationObserver(() => updateDownloadButton());

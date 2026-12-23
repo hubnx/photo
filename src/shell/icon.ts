@@ -1,10 +1,11 @@
 import {
-  Check, ChevronDown, CircleAlert, Download, Eraser, Eye, FolderOpen, Image, ImageUpscale, Plus, Redo2, Scaling, Settings, Square, Sun, Undo2, X,
-  createElement, type IconNode,
+  Check, ChevronDown, CircleAlert, Crop, Download, Eraser, Eye, FlipHorizontal2, FlipVertical2, FolderOpen, Image, ImageUpscale, Plus,
+  Redo2, RotateCcw, RotateCw, Scaling, Settings, Square, Sun, Undo2, X, createElement, type IconNode,
 } from 'lucide';
 
 export const icons = {
-  Check, ChevronDown, CircleAlert, Download, Eraser, Eye, FolderOpen, Image, ImageUpscale, Plus, Redo2, Scaling, Settings, Square, Sun, Undo2, X,
+  Check, ChevronDown, CircleAlert, Crop, Download, Eraser, Eye, FlipHorizontal2, FlipVertical2, FolderOpen, Image, ImageUpscale, Plus,
+  Redo2, RotateCcw, RotateCw, Scaling, Settings, Square, Sun, Undo2, X,
 };
 
 /** Converts a Lucide icon name (kebab-case like 'undo-2' or PascalCase like 'Undo2') to its icons key. */

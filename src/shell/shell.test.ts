@@ -720,6 +720,35 @@ it('has the open tool make a change that only shows before a download or a copy,
   shell.destroy();
 });
 
+it('makes a change that waits before its tool closes or another picture opens, and says so when it can\'t', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const order: string[] = [];
+  const finish = vi.fn(() => { order.push('finish'); return true; });
+  const tool = (id: string): Tool => ({
+    id, name: id, icon: 'square', group: 'adjust', open: () => { order.push(`open ${id}`); return Object.assign(() => { order.push(`close ${id}`); }, { finish }); },
+  });
+  const { editor, elements, shell } = stubClipboard([tool('Crop'), tool('Resize')]);
+  const banner = elements.find((el) => el.className === 'shell-error')!;
+  shell.selectTool('Crop');
+  shell.selectTool('Resize');
+  expect(order).toEqual(['open Crop', 'finish', 'close Crop', 'open Resize']);
+  expect(banner.hidden).toBe(true);
+  shell.selectTool('Crop');
+  finish.mockReturnValueOnce(false);
+  shell.selectTool('Resize'); // the way out for a picture that is too large
+  expect(order.slice(-2)).toEqual(['close Crop', 'open Resize']);
+  expect(words(banner)).toContain("so Crop wasn't applied. Resize it first");
+
+  // Not one more change was made; the one that waits is asked about before another picture takes its place.
+  finish.mockImplementationOnce(() => { editor.commit('Crop', makeBitmap()); return true; });
+  vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue(makeBitmap(4, 4)));
+  const next = new File(['GIF89a', new Uint8Array([4, 0, 4, 0])], 'next.gif');
+  document.documentElement.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files: [next] } }));
+  await vi.waitFor(() => expect(words(banner)).toContain("aren't downloaded yet"), { timeout: 10_000 });
+  expect(editor.undoName()).toBe('Crop');
+  shell.destroy();
+});
+
 it('says nothing about an older picture when a slow copy ends, and leaves a newer message', async ({ onTestFinished }) => {
   onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   const { editor, shell, banner, write, copy, failDownload } = stubClipboard();

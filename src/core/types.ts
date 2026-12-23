@@ -61,8 +61,9 @@ export interface Editor {
 export interface CloseTool {
   (): void;
   /**
-   * For a tool that shows a change before it is made: makes the one that waits, if there is one. The shell calls it
-   * before a download or a copy, which it leaves when this gives false: it failed, and the tool's panel says why.
+   * For a tool that shows a change before it is made: makes the one that waits, if there is one. False when that
+   * failed; the tool's panel then says why. The shell calls it before a download or a copy, which it then leaves, and
+   * before the tool closes or another picture opens, which go on.
    */
   finish?(): boolean;
 }

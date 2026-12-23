@@ -10,6 +10,8 @@ export type Change = (pixels: Pixels) => Pixels;
 
 /** Long enough for a tap, or a pinch's first finger, not to flash the original. */
 const HOLD_MS = 150;
+/** Where the picture is also dragged: longer, so that a slow start of a drag isn't one. */
+const STILL_MS = 300;
 /** The most the preview works out at once, so that it follows a slider on a very large screen too. */
 const PREVIEW_PIXELS = 4_000_000;
 const STRIP_ROWS = 512;
@@ -33,8 +35,12 @@ export function changeBitmap(bitmap: ImageBitmap, change: Change): ImageBitmap {
   return result;
 }
 
-/** Says when to show the original: while the picture or \ is held down, or while the button is pressed in. */
-function watchOriginal(view: View, onSwitch: (original: boolean) => void) {
+/**
+ * Says when to show the original: while the picture or \ is held down, or while the button is pressed in. With `drags`
+ * a press on the picture may also be a drag: then it takes longer, a handle (data-handle) never shows it, and the tool
+ * calls turnOff as the drag begins.
+ */
+export function watchOriginal(view: View, onSwitch: (original: boolean) => void, drags = false) {
   const listening = new AbortController();
   const { signal } = listening;
   const button = make('button', 'button button-icon tool-toggle');
@@ -69,8 +75,9 @@ function watchOriginal(view: View, onSwitch: (original: boolean) => void) {
   window.addEventListener('pointerdown', (event) => {
     endPress(); // a second finger is a pinch
     if (event.defaultPrevented || !event.isPrimary || event.button !== 0 || !view.overlay.contains(event.target as Node)) return;
+    if (drags && (event.target as HTMLElement).dataset.handle) return;
     press = event.pointerId;
-    timer = window.setTimeout(() => { held = true; sync(); }, HOLD_MS);
+    timer = window.setTimeout(() => { held = true; sync(); }, drags ? STILL_MS : HOLD_MS);
   }, { signal });
   for (const type of ['pointerup', 'pointercancel'] as const) {
     window.addEventListener(type, (event) => { if (event.pointerId === press) endPress(); }, { signal });

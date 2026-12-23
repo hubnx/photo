@@ -28,6 +28,9 @@
   --checks: conic-gradient(var(--check-b) 90deg, var(--check-a) 90deg 180deg, var(--check-b) 180deg 270deg, var(--check-a) 270deg)
     0 0 / 1rem 1rem var(--check-a); /* 8 px squares, for a whole background */
   --mask: rgb(255 0 0 / 50%);
+  --mark: #ffffff; /* lines and handles over a picture, with --mark-edge outside them: seen on any photo */
+  --mark-edge: #0a0a0a;
+  --shade: rgb(0 0 0 / 55%); /* over what is cut off */
 
   /* Type (§2) */
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

@@ -1,0 +1,45 @@
+/* Crop's settings, and its frame over the picture (docs/ui.md §3, §5). */
+.crop-shapes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+.crop-shapes .button { min-height: var(--height-small); padding-inline: var(--space-4); }
+.crop-turns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.crop-turns .button { flex-direction: column; gap: var(--space-4); min-height: 3.5rem; padding-inline: var(--space-4); font-size: var(--size-12); }
+
+/* A phone's panel is a third of its height: the shapes in one row, and the turns by their icons. */
+.shell[data-layout='narrow'] .crop-shapes { grid-template-columns: repeat(6, auto); overflow-x: auto; }
+.shell[data-layout='narrow'] .crop-shapes .button { padding-inline: var(--space-8); }
+.shell[data-layout='narrow'] .crop-turns { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.shell[data-layout='narrow'] .crop-turns .button { min-height: var(--height); }
+.shell[data-layout='narrow'] .crop-turns span { display: none; }
+
+/* Left and right here are the picture's own, whichever way the page reads. */
+.crop-view { position: absolute; inset: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.crop-turned { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: var(--checks); }
+.crop-shade { position: absolute; inset: 0; overflow: hidden; }
+.crop-hole { position: absolute; box-shadow: 0 0 0 100vmax var(--shade); }
+.crop-frame { position: absolute; outline: 1px solid var(--mark); box-shadow: 0 0 0 0.125rem var(--mark-edge); cursor: move; }
+.crop-frame:focus-visible { outline: 0.1875rem solid var(--accent-ink); }
+
+/* A handle is its mark, and around it what a finger or the mouse takes hold of, 44 or 32 px wide. Both lie on the frame
+   (the handle itself has no place), so the percentages are the frame's. On a small frame the hold moves outwards: at
+   most a quarter of the frame's width and height lies under it, and the middle can still be dragged. */
+.crop-handle { --under: min(var(--height-small) / 2, 25%); }
+.crop-handle::before, .crop-handle::after { content: ''; position: absolute; }
+.crop-handle::before { width: var(--height-small); height: var(--height-small); }
+.crop-handle::after {
+  top: 50%; left: 50%; width: 0.75rem; height: 0.75rem; transform: translate(-50%, -50%);
+  box-sizing: border-box; background: var(--mark); border: 1px solid var(--mark-edge); border-radius: 0.125rem;
+}
+.crop-handle[data-handle='n']::before, .crop-handle[data-handle='s']::before { left: calc(50% - var(--height-small) / 2); }
+.crop-handle[data-handle='w']::before, .crop-handle[data-handle='e']::before { top: calc(50% - var(--height-small) / 2); }
+.crop-handle[data-handle*='n']::before { bottom: calc(100% - var(--under)); }
+.crop-handle[data-handle*='s']::before { top: calc(100% - var(--under)); }
+.crop-handle[data-handle*='w']::before { right: calc(100% - var(--under)); }
+.crop-handle[data-handle*='e']::before { left: calc(100% - var(--under)); }
+.crop-handle[data-handle*='n']::after { top: 0; }
+.crop-handle[data-handle*='s']::after { top: 100%; }
+.crop-handle[data-handle*='w']::after { left: 0; }
+.crop-handle[data-handle*='e']::after { left: 100%; }
+.crop-handle[data-handle='n'], .crop-handle[data-handle='s'] { cursor: ns-resize; }
+.crop-handle[data-handle='w'], .crop-handle[data-handle='e'] { cursor: ew-resize; }
+.crop-handle[data-handle='nw'], .crop-handle[data-handle='se'] { cursor: nwse-resize; }
+.crop-handle[data-handle='ne'], .crop-handle[data-handle='sw'] { cursor: nesw-resize; }
