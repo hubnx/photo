@@ -124,7 +124,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   root.className = 'shell';
   root.dataset.layout = currentLayout;
 
-  // Hidden file input shared by Open a picture and Ctrl/Cmd+O
+  // Hidden file input shared by Open a picture, Open another picture and Ctrl/Cmd+O
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
   fileInput.accept = 'image/*,.psd';
@@ -151,7 +151,14 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   fileName.className = 'shell-file-name';
   fileName.hidden = true;
 
-  brand.append(appIcon, appName, fileName);
+  const openAnotherButton = document.createElement('button');
+  openAnotherButton.type = 'button';
+  openAnotherButton.className = 'button button-icon shell-open-another';
+  openAnotherButton.setAttribute('aria-label', 'Open another picture');
+  openAnotherButton.title = 'Open another picture';
+  openAnotherButton.append(createIcon('folder-open', { size: 20 }));
+
+  brand.append(appIcon, appName, fileName, openAnotherButton);
 
   const historyGroup = document.createElement('div');
   historyGroup.className = 'shell-history';
@@ -337,6 +344,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   const downloadLabel = document.createElement('span');
   downloadLabel.textContent = 'Download';
   downloadButton.append(downloadLabel);
+  downloadButton.setAttribute('aria-label', 'Download'); // the word goes where there is no room for it
 
   actions.append(settingsWrap, downloadButton);
   topbar.append(brand, centerGroup, actions);
@@ -738,6 +746,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     // A sideways swipe is the browser's Back, which would lose an open picture.
     document.documentElement.style.overscrollBehaviorX = picture ? 'none' : '';
     openButton.hidden = picture !== null;
+    openAnotherButton.hidden = !picture;
     const busy = editor.busy();
     busyLine.textContent = busy ?? '';
     busyLine.dataset.busy = busy ? 'true' : 'false';
@@ -1136,7 +1145,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   undoButton.addEventListener('click', onUndoClick);
   redoButton.addEventListener('click', onRedoClick);
-  openButton.addEventListener('click', onOpenClick);
+  for (const button of [openButton, openAnotherButton]) button.addEventListener('click', onOpenClick, { signal });
   downloadButton.addEventListener('click', onDownloadClick);
   panelClose.addEventListener('click', onPanelCloseClick);
   errorBannerDismiss.addEventListener('click', onErrorDismissClick);
@@ -1195,7 +1204,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       viewListeners.clear();
       undoButton.removeEventListener('click', onUndoClick);
       redoButton.removeEventListener('click', onRedoClick);
-      openButton.removeEventListener('click', onOpenClick);
       downloadButton.removeEventListener('click', onDownloadClick);
       panelClose.removeEventListener('click', onPanelCloseClick);
       errorBannerDismiss.removeEventListener('click', onErrorDismissClick);

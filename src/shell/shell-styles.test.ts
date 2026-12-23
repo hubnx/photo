@@ -63,6 +63,18 @@ describe('shell.css design token hygiene', () => {
     expect(hiding[0]).toContain("[data-layout='sideways-phone'] .shell-zoom");
   });
 
+  it("makes room for the folder button on a phone: the app's name goes, and Download's word at larger sizes", () => {
+    const phone = cleanShell.slice(cleanShell.indexOf('@media (max-width: 37.4375rem)'));
+    // In both of a phone's layouts: a small one held sideways is under 600 px wide too.
+    expect(phone).toMatch(/\.shell\[data-layout\] \.shell-brand:has\(> \.shell-open-another:not\(\[hidden\]\)\) > :not\(\.shell-open-another\)\s*\{\s*display:\s*none/);
+    expect(phone).toMatch(/\[data-size\] \.shell\[data-layout\] \.shell-download span\s*\{\s*display:\s*none/);
+    expect(phone).toMatch(/\[data-size\] \.shell\[data-layout\] \.shell-download svg\s*\{\s*display:\s*inline/);
+    // On a wider one the name is cut short before it pushes the button over Undo.
+    const name = cleanShell.match(/([^{}]*\.shell-app-name)\s*\{([^}]*text-overflow:\s*ellipsis[^}]*)\}/);
+    expect(name?.[1]?.trim().split(/\s*,\s*/)).toEqual(["narrow", "sideways-phone"].map((layout) => `.shell[data-layout='${layout}'] .shell-app-name`));
+    expect(name?.[2]).toMatch(/overflow:\s*hidden/);
+  });
+
   it('makes the smaller control heights 44 px for a finger in every layout', () => {
     const coarse = stripComments(tokensCss).match(/@media \(pointer: coarse\)\s*\{\s*:root\s*\{([^}]*)\}/)?.[1] ?? '';
     expect(coarse).toMatch(/--height-small:\s*var\(--touch\)/);

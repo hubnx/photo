@@ -97,7 +97,10 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
       getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; },
       isConnected: true, remove() { Object.assign(this, { isConnected: false }); },
       contains(other: unknown) { return other === this; },
-      setAttribute() {}, removeAttribute() {}, appendChild() {}, before() {},
+      attributes: {} as Record<string, string>,
+      setAttribute(name: string, value: string) { this.attributes[name] = value; },
+      getAttribute(name: string) { return this.attributes[name] ?? null; },
+      removeAttribute(name: string) { delete this.attributes[name]; }, appendChild() {}, before() {},
       querySelectorAll: () => [],
       getContext: () => null,
       focus() {},
@@ -509,6 +512,37 @@ const dropTooLarge = () => {
   const wide = new File(['GIF89a', new Uint8Array([0x10, 0x27, 0x70, 0x17])], 'wide.gif');
   document.documentElement.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files: [wide] } }));
 };
+
+it('opens another picture from the top bar while one is open, and asks before changes are lost', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { elements, editor, shell, banner } = mountWithPicture();
+  const button = elements.find((el) => el.className.includes('shell-open-another'))!;
+  const fileInput = elements.find((el) => 'accept' in el) as unknown as HTMLInputElement;
+  expect(button.hidden).toBe(false);
+  // Both show only an icon on a phone, so their names are all a screen reader has.
+  const download = elements.find((el) => el.className.includes('shell-download'))!;
+  expect([button, download].map((el) => el.getAttribute('aria-label'))).toEqual(['Open another picture', 'Download']);
+  const chooses = vi.fn();
+  Object.assign(fileInput, { click: chooses });
+  button.dispatchEvent(new Event('click'));
+  expect(chooses).toHaveBeenCalledOnce();
+
+  editor.commit('Rotate right', makeBitmap());
+  Object.assign(fileInput, { files: [new File(['GIF89a', new Uint8Array([4, 0, 4, 0])], 'next.gif')] });
+  fileInput.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(words(banner)).toContain("aren't downloaded yet"), { timeout: 10_000 });
+
+  shell.destroy();
+});
+
+it('has nothing in the top bar to open another picture with while there is none', ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { createElement, elements } = setupShellDom();
+  const shell = mountShell(createElement(), { editor: createEditor(), tools: [] });
+  expect(elements.find((el) => el.className.includes('shell-open-another'))!.hidden).toBe(true);
+  shell.destroy();
+});
 
 it('drops the large-picture question when another picture is opened directly', async ({ onTestFinished }) => {
   onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });

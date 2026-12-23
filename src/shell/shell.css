@@ -645,7 +645,9 @@
   gap: var(--space-8);
 }
 
-.shell[data-layout='narrow'] .shell-app-name {
+/* Where there is little room the name gives way, never the buttons beside it. */
+.shell[data-layout='narrow'] .shell-app-name,
+.shell[data-layout='sideways-phone'] .shell-app-name {
   font-size: var(--size-14);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -660,6 +662,20 @@
 @media (max-width: 37.4375rem) {
   .shell[data-layout='narrow'] .shell-zoom {
     display: none;
+  }
+
+  /* Upright and sideways, the name makes room for the way to another picture, and at a larger interface size so does
+     Download's word. */
+  .shell[data-layout] .shell-brand:has(> .shell-open-another:not([hidden])) > :not(.shell-open-another) {
+    display: none;
+  }
+
+  [data-size] .shell[data-layout] .shell-download span {
+    display: none;
+  }
+
+  [data-size] .shell[data-layout] .shell-download svg {
+    display: inline;
   }
 }
 
