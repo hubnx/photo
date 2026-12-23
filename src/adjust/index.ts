@@ -1,12 +1,14 @@
 export type Pixels = { width: number; height: number; data: Uint8ClampedArray };
 
-function table(map: (value: number) => number) {
+/** What each of a channel's 256 values becomes. */
+export function table(map: (value: number) => number) {
   const values = new Uint8ClampedArray(256);
   for (let i = 0; i < 256; i++) values[i] = map(i);
   return values;
 }
 
-function apply({ width, height, data }: Pixels, red: Uint8ClampedArray, green = red, blue = red) {
+/** Changes every pixel by one table, or by one for each channel. */
+export function applyTable({ width, height, data }: Pixels, red: Uint8ClampedArray, green = red, blue = red) {
   const result = new Uint8ClampedArray(data.length);
   for (let i = 0; i < data.length; i += 4) {
     result[i] = red[data[i]!]!;
@@ -25,16 +27,17 @@ export type Levels = {
   outWhite: number;
 };
 
-function levelsTable({ inBlack, inWhite, gamma, outBlack, outWhite }: Levels) {
-  return table(value => {
-    const fraction = (value - inBlack) / (inWhite - inBlack);
-    return outBlack + (outWhite - outBlack) * Math.max(0, Math.min(1, fraction)) ** (1 / gamma);
-  });
+/** One value from 0 to 255, not rounded, so that it can go on into another step. */
+export function levelsValue(value: number, { inBlack, inWhite, gamma, outBlack, outWhite }: Levels): number {
+  const fraction = (value - inBlack) / (inWhite - inBlack);
+  return outBlack + (outWhite - outBlack) * Math.max(0, Math.min(1, fraction)) ** (1 / gamma);
 }
 
+const levelsTable = (settings: Levels) => table(value => levelsValue(value, settings));
+
 export function levels(image: Pixels, settings: Levels | { r: Levels; g: Levels; b: Levels }) {
-  if ('inBlack' in settings) return apply(image, levelsTable(settings));
-  return apply(image, levelsTable(settings.r), levelsTable(settings.g), levelsTable(settings.b));
+  if ('inBlack' in settings) return applyTable(image, levelsTable(settings));
+  return applyTable(image, levelsTable(settings.r), levelsTable(settings.g), levelsTable(settings.b));
 }
 
 type Point = readonly [input: number, output: number];
@@ -69,27 +72,27 @@ export function curves(image: Pixels, points: readonly Point[]) {
     const slope = (1 - t) * tangents[segment]! - t * tangents[segment + 1]!;
     return from + (to - from) * blend + (end - start) * t * (1 - t) * slope;
   });
-  return apply(image, curve);
+  return applyTable(image, curve);
 }
 
-function exposureTable(stops: number) {
-  const gain = 2 ** stops;
-  return table(value => {
-    const encoded = value / 255;
-    const linear = encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4;
-    const light = linear * gain;
-    return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
-  });
+/** Not rounded, and over 255 where the light clips. */
+export function exposureValue(value: number, stops: number): number {
+  const encoded = value / 255;
+  const linear = encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4;
+  const light = linear * 2 ** stops;
+  return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
 }
+
+const exposureTable = (stops: number) => table(value => exposureValue(value, stops));
 
 export function exposure(image: Pixels, stops: number) {
-  return apply(image, exposureTable(stops));
+  return applyTable(image, exposureTable(stops));
 }
 
 /** Full travel is one stop per affected channel. Positive tint moves toward magenta. */
 export function whiteBalance(image: Pixels, settings: { temperature: number; tint: number }) {
   const warmth = settings.temperature / 100;
-  return apply(image, exposureTable(warmth), exposureTable(-settings.tint / 100), exposureTable(-warmth));
+  return applyTable(image, exposureTable(warmth), exposureTable(-settings.tint / 100), exposureTable(-warmth));
 }
 
 // HSL to RGB uses the same trapezoid for each channel, offset by a third of the wheel.
@@ -168,25 +171,28 @@ export function histogram({ data }: Pixels) {
   return { r, g, b, luminance };
 }
 
+/** A channel's darkest and brightest values, once the `discard` most extreme pixels at each end are left out. */
+export function channelEnds(bins: Uint32Array, discard: number): [darkest: number, brightest: number] {
+  let darkest = 0, brightest = 255;
+  let low = discard, high = discard;
+  while (low >= bins[darkest]!) {
+    low -= bins[darkest]!;
+    darkest++;
+  }
+  while (high >= bins[brightest]!) {
+    high -= bins[brightest]!;
+    brightest--;
+  }
+  return [darkest, brightest];
+}
+
 export function autoLevels(image: Pixels, clip = 0.005) {
   const { r, g, b } = histogram(image);
   const discard = Math.floor(image.width * image.height * clip);
   function stretch(bins: Uint32Array): Levels {
-    let inBlack = 0, inWhite = 255;
-    let low = discard, high = discard;
-    while (low >= bins[inBlack]!) {
-      low -= bins[inBlack]!;
-      inBlack++;
-    }
-    while (high >= bins[inWhite]!) {
-      high -= bins[inWhite]!;
-      inWhite--;
-    }
+    let [inBlack, inWhite] = channelEnds(bins, discard);
     // A constant channel has no contrast to stretch.
-    if (inBlack >= inWhite) {
-      inBlack = 0;
-      inWhite = 255;
-    }
+    if (inBlack >= inWhite) [inBlack, inWhite] = [0, 255];
     return { inBlack, inWhite, gamma: 1, outBlack: 0, outWhite: 255 };
   }
   return { r: stretch(r), g: stretch(g), b: stretch(b) };

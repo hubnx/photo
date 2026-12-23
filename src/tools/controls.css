@@ -1,0 +1,49 @@
+/* What the tools' panels share (docs/ui.md §4–6). The settings scroll; the foot stays in view. */
+.tool-panel { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--space-12); }
+/* The padding leaves room for a focus ring, which the scrolling would cut off. */
+.tool-settings { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: var(--space-12); margin: calc(-1 * var(--space-4)); padding: var(--space-4); overflow-y: auto; }
+.tool-settings > * { flex-shrink: 0; }
+.tool-note, .tool-error { margin: 0; }
+.tool-note { color: var(--muted); }
+.tool-error { color: var(--wrong); }
+.tool-toggle[aria-pressed='true'] { background: var(--selected); color: var(--accent-ink); font-weight: 600; }
+
+.tool-foot { display: flex; flex-direction: column; flex-shrink: 0; gap: var(--space-8); padding-block-start: var(--space-12); border-block-start: 1px solid var(--line); }
+.tool-buttons { display: flex; align-items: center; gap: var(--space-8); }
+.tool-buttons .button-main { flex: 1; min-height: var(--height-main); }
+
+.tool-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-8); }
+.tool-slider:has(:disabled) { opacity: 0.45; }
+.tool-slider-name { font-weight: 500; }
+.tool-number {
+  display: inline-flex; align-items: center; height: var(--height-small); padding-inline: var(--space-8);
+  background: var(--page); border: 1px solid var(--field-edge); border-radius: var(--radius); color: var(--muted);
+}
+.tool-number:focus-within { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
+.tool-number input {
+  width: 2.5rem; height: 100%; padding: 0; border: 0; outline: none; background: transparent; appearance: textfield;
+  color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; text-align: end;
+}
+.tool-number input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+
+/* The thumb is 1.25rem wide, and its middle is what stands at the value. */
+.tool-track { position: relative; grid-column: 1 / -1; display: flex; align-items: center; height: var(--height-small); }
+.tool-track::before, .tool-fill { content: ''; position: absolute; height: var(--space-4); border-radius: var(--radius-pill); }
+.tool-track::before { inset-inline: 0; background: color-mix(in srgb, var(--ink) 20%, transparent); }
+.tool-fill {
+  inset-inline-start: calc(0.625rem + (100% - 1.25rem) * var(--from));
+  inset-inline-end: calc(100% - 0.625rem - (100% - 1.25rem) * var(--to));
+  background: var(--accent);
+}
+.tool-track input { position: relative; width: 100%; height: 100%; margin: 0; background: transparent; appearance: none; cursor: pointer; }
+.tool-track input::-webkit-slider-thumb { appearance: none; width: 1.25rem; height: 1.25rem; border: 0.125rem solid var(--page); border-radius: var(--radius-pill); background: var(--accent); }
+.tool-track input::-moz-range-track { background: none; }
+.tool-track input::-moz-range-thumb { box-sizing: border-box; width: 1.25rem; height: 1.25rem; border: 0.125rem solid var(--page); border-radius: var(--radius-pill); background: var(--accent); }
+
+/* An upright phone's panel is a third of its height: each slider takes one line, its track between the name and the
+   number. Sideways the panel stands beside the picture, high and too narrow for that: there the track keeps its own line. */
+.shell[data-layout='narrow'] .tool-slider { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
+.shell[data-layout='narrow'] .tool-track { grid-area: 1 / 2; }
+
+/* The changed picture, over the stage's own. */
+.tool-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: var(--checks); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

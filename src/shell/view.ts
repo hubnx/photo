@@ -19,15 +19,12 @@ export const DEFAULT_STAGE_MARGIN = 24;
 // Zooms count screen pixels: at 1, or 100%, each picture pixel takes one of them, as sharp as the screen can show it.
 export const MIN_ZOOM = 0.1;
 export const MAX_ZOOM = 32;
-/** Above 400%, draw nearest-neighbour so individual pixels show. */
-export const PIXELATED_ABOVE = 4;
 const MIN_VISIBLE_PX = 48;
 
 export const ZOOM_STEPS: readonly number[] = [
   0.1, 0.15, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12, 16, 24, 32,
 ];
 
-export const isPixelated = (zoom: number): boolean => zoom > PIXELATED_ABOVE;
 /** A long panorama fits below half a percent, which must not read 0%. */
 export const formatZoom = (zoom: number): string => `${Math.max(1, Math.round(zoom * 100))}%`;
 

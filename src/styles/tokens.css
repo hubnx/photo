@@ -25,6 +25,8 @@
   --selected: #e6f1fb;
   --check-a: #ffffff; /* transparency checks, both themes */
   --check-b: #e5e5e5;
+  --checks: conic-gradient(var(--check-b) 90deg, var(--check-a) 90deg 180deg, var(--check-b) 180deg 270deg, var(--check-a) 270deg)
+    0 0 / 1rem 1rem var(--check-a); /* 8 px squares, for a whole background */
   --mask: rgb(255 0 0 / 50%);
 
   /* Type (§2) */

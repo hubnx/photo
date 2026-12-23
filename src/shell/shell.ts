@@ -1,4 +1,5 @@
 import { count } from '../core/count';
+import { drawPicture } from '../core/draw';
 import type { Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
 import { attachDropAndPaste, openFile, type Accepted, type OpenError } from '../open/open';
@@ -18,7 +19,7 @@ import {
   type ThemePreference,
 } from './settings';
 import {
-  clampView, DEFAULT_STAGE_MARGIN, fitView, formatZoom, isPixelated, panView,
+  clampView, DEFAULT_STAGE_MARGIN, fitView, formatZoom, panView,
   pictureToScreen as mapPictureToScreen, pinchView, placePicture, screenToPicture as mapScreenToPicture,
   stepZoom, wheelPixels, wheelZoomFactor, zoomAt, type Drawn, type Pinch, type Point, type ViewState,
 } from './view';
@@ -707,10 +708,10 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     // Draw only the visible slice so zoomed-in canvases stay within stage bounds.
     const { density } = stage;
     const { whole, seen } = placePicture(view, pic, stage);
-    // What one picture pixel takes on the canvas.
-    const sizeX = whole.width / pic.width;
-    const sizeY = whole.height / pic.height;
-    drawn = { x: whole.left / density, y: whole.top / density, scaleX: sizeX / density, scaleY: sizeY / density };
+    drawn = {
+      x: whole.left / density, y: whole.top / density,
+      scaleX: whole.width / pic.width / density, scaleY: whole.height / pic.height / density,
+    };
     overlayOrigin = { x: seen.left / density, y: seen.top / density };
     for (const { style } of [canvas, overlay]) {
       style.width = `${seen.width / density}px`;
@@ -724,17 +725,9 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     const context = canvas.getContext('2d');
     if (context) {
       context.clearRect(0, 0, canvas.width, canvas.height);
-      context.imageSmoothingEnabled = !isPixelated(zoomNow());
-      // The default leaves a large picture's thin lines jagged when it is shown small.
-      context.imageSmoothingQuality = 'high';
-      // What lies past the stage's left and top edges.
-      const offX = seen.left - whole.left;
-      const offY = seen.top - whole.top;
-      const sx = Math.floor(offX / sizeX);
-      const sy = Math.floor(offY / sizeY);
-      const sw = Math.min(pic.width, Math.ceil((offX + seen.width) / sizeX)) - sx;
-      const sh = Math.min(pic.height, Math.ceil((offY + seen.height) / sizeY)) - sy;
-      context.drawImage(picture.bitmap, sx, sy, sw, sh, sx * sizeX - offX, sy * sizeY - offY, sw * sizeX, sh * sizeY);
+      drawPicture(
+        canvas, context, picture.bitmap, { ...whole, left: whole.left - seen.left, top: whole.top - seen.top }, zoomNow(),
+      );
     }
     notifyView();
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  clampPan, clampView, fitView, formatZoom, isPixelated, MAX_ZOOM, MIN_ZOOM,
+  clampPan, clampView, fitView, formatZoom, MAX_ZOOM, MIN_ZOOM,
   panView, pictureToScreen, pinchView, placePicture, screenToPicture, stepZoom, ZOOM_STEPS, zoomAt, type ViewState,
 } from './view';
 
@@ -34,8 +34,6 @@ describe('zoom steps and nearest-neighbour threshold', () => {
     expect(stepZoom(MIN_ZOOM, -1)).toBe(0);
     expect(stepZoom(0.42, 1)).toBe(0.5);
     expect(stepZoom(0.42, -1)).toBe(0.33);
-    expect(isPixelated(4)).toBe(false);
-    expect(isPixelated(4.01)).toBe(true);
     expect(formatZoom(0.333)).toBe('33%');
     expect(formatZoom(0.003)).toBe('1%');
   });

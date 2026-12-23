@@ -444,20 +444,12 @@
   overflow-y: auto;
 }
 
-/* 8 px transparency checks (--check-a, --check-b), 1rem tile = two 0.5rem squares */
 .shell-canvas {
   position: absolute;
   top: 0;
   left: 0;
   display: block;
-  background-color: var(--check-a);
-  background-image: conic-gradient(
-    var(--check-b) 90deg,
-    var(--check-a) 90deg 180deg,
-    var(--check-b) 180deg 270deg,
-    var(--check-a) 270deg
-  );
-  background-size: 1rem 1rem;
+  background: var(--checks);
   box-shadow: 0 0 0 1px var(--line);
 }
 
