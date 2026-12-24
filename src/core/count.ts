@@ -1,6 +1,6 @@
 import { phone } from './phone';
 
-// How many jobs people finish a day, and nothing about the people (docs/release-1.md, p20). Each is one request for
+// How many jobs people finish a day, and nothing about the people. Each is one request for
 // /count.txt with the job's name; our server's log keeps the time and that name, with no address, browser or cookie, as
 // privacy/index.html says. public/count.txt says the same to anyone who opens it.
 

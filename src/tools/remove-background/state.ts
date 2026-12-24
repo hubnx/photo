@@ -58,7 +58,7 @@ export function hasMaskFor(bitmap: ImageBitmap | null | undefined): boolean {
   return bitmap != null && masksByCutout.has(bitmap);
 }
 
-/** Keeps a cut-out's mask for the edge brush (part p07b), tied to its bitmap's identity. */
+/** Keeps a cut-out's mask for the edge brush, tied to its bitmap's identity. */
 export function setCurrentMask(mask: Mask, editor: Editor, bitmap: ImageBitmap): void {
   if (editor !== maskEditor) {
     stopMaskWatcher?.();

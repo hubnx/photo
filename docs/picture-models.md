@@ -1,6 +1,6 @@
 # Picture models: the interface (agreed with hubnx Design, 2026-11-30)
 
-The one package hubnx Photo and hubnx Design call for the jobs that run on a model in the browser. It lives in this repo at `packages/picture-models/` until it moves to its own repo; hubnx Design imports it. It changes only when both apps agree. It's built from the early tests of 2026-11-29 and 11-30 (the numbers in §*Gate 0* of `docs/release-1.md`).
+The one package hubnx Photo and hubnx Design call for the jobs that run on a model in the browser. It lives in this repo at `packages/picture-models/` until it moves to its own repo; hubnx Design imports it. It changes only when both apps agree. It's built from our early tests of 2026-11-29 and 11-30, called *Gate 0* below.
 
 ## Decided
 

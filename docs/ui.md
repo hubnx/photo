@@ -1,6 +1,6 @@
 # hubnx Photo's design system
 
-Decided 2026-12-17, before the first screen. Built from seven rivals' interfaces and their users' words on them (about 12 quotes each; a quote below is named by rival and number), and from hubnx Music's system. Widths, wording and layouts here are decisions, not yet tested on a person. **Builders: read §1, §2 and the section for the part you build.**
+Decided 2026-12-17, before the first screen. Built from seven rivals' interfaces and their users' words on them (about 12 quotes each; a quote below is named by rival and number), and from hubnx Music's system. Widths, wording and layouts here are decisions, not yet tested on a person. **Read §1, §2 and the section for what you change.**
 
 **[any canvas]** marks a rule that fits every canvas editor; hubnx Design starts from those.
 

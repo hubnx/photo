@@ -34,7 +34,7 @@ export type { Point, Size, ViewState } from './view';
 export interface ShellOptions {
   editor: Editor;
   tools: readonly Tool[];
-  /** Optional download override; part p15 replaces the default PNG save with its dialog. */
+  /** Optional download override; `src/export/` replaces the default PNG save with its dialog. */
   onDownload?: (picture: Picture) => void | Promise<void>;
   storage?: StorageLike | null;
 }

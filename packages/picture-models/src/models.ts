@@ -1,4 +1,4 @@
-// Single source of truth for every model's pinned source, revision, files and expected size (docs/gate0.md).
+// Single source of truth for every model's pinned source, revision, files and expected size.
 
 import type { Job } from './types.ts';
 
@@ -63,7 +63,7 @@ export function isPinnedHuggingFaceUrl(url: string): boolean {
 /**
  * Self-hosted path prefix for Qualcomm AI Hub's unzipped Real-ESRGAN general-x4v3 ONNX export (v0.67.0).
  * Qualcomm's original zip sits on S3 without browser CORS, so Photo serves the unzipped model.onnx and model.data
- * from its own host (docs/gate0.md §What it decides #5). Update this base when p19–p21 sets the production mirror.
+ * from its own host.
  */
 export const UPSCALE_MODEL_VERSION = 'v0.67.0';
 export const UPSCALE_MODEL_BASE_PATH = `/models/real-esrgan-general-x4v3-${UPSCALE_MODEL_VERSION}`;

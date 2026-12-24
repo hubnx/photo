@@ -105,7 +105,7 @@ export interface SingleRunResult {
 
 /**
  * Runs background removal on the editor's current picture, keeps the returned mask for the edge brush
- * (part p07b), and commits the cut-out as "Remove background". Returns null if cancelled.
+ * and commits the cut-out as "Remove background". Returns null if cancelled.
  */
 export async function runRemoveBackground(
   editor: Editor,
