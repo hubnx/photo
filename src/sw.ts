@@ -6,11 +6,11 @@ declare const self: ServiceWorkerGlobalScope;
 
 const prefix = 'hubnx-photo-';
 const cacheName = prefix + PRECACHE.version;
-const paths = new Set(PRECACHE.paths);
+const paths = new Set([...PRECACHE.paths, ...PRECACHE.lazy]);
 
 async function install() {
   const cache = await caches.open(cacheName);
-  // Only Vite's hashed assets (including the WASM runtime) can skip revalidation.
+  // Only Vite's hashed assets can skip revalidation.
   const requests = PRECACHE.paths.map(path => new Request(new URL(path, self.location.origin), {
     cache: path.startsWith('/assets/') ? 'default' : 'no-cache',
   }));
@@ -25,16 +25,77 @@ async function install() {
   }
 }
 
-async function removeOldCaches() {
+function isRuntime(response: Response | undefined): response is Response {
+  const mediaType = response?.headers.get('content-type')?.split(';', 1)[0];
+  return response?.status === 200 && mediaType?.trim().toLowerCase() === 'application/wasm';
+}
+
+async function oldCaches() {
   const names = await caches.keys();
-  const old = names.filter(name => name.startsWith(prefix) && name !== cacheName);
-  await Promise.all(old.map(name => caches.delete(name)));
+  return names.filter(name => name.startsWith(prefix) && name !== cacheName);
+}
+
+// Vite hashes the runtime URL, so an exact match survives unrelated app changes.
+async function previousRuntime(path: string, names: string[]) {
+  for (const name of names) {
+    const runtime = await caches.match(path, { cacheName: name });
+    if (isRuntime(runtime)) return { name, runtime };
+  }
+}
+
+async function activate() {
+  await self.clients.claim();
+  const old = await oldCaches();
+  if (!old.length) return;
+  const obsolete = new Set(old);
+  const cache = await caches.open(cacheName);
+  for (const path of PRECACHE.lazy) {
+    const previous = await previousRuntime(path, old);
+    if (!previous) continue;
+    try {
+      await cache.put(path, previous.runtime);
+    } catch (error) {
+      // Quota may only allow one copy. Keep it readable until a later activation.
+      obsolete.delete(previous.name);
+      console.warn('sw.runtime-cache-failed', { path, error });
+    }
+  }
+  await Promise.all(Array.from(obsolete, name => caches.delete(name)));
+}
+
+async function fetchRuntime(request: Request) {
+  try {
+    return await fetch(request);
+  } catch (error) {
+    // A job started before claim() can leave the runtime only in the HTTP cache.
+    // The hashed URL still identifies it even if it needs revalidation offline.
+    const cached = await fetch(request, { mode: 'same-origin', cache: 'only-if-cached' });
+    if (isRuntime(cached)) return cached;
+    throw error;
+  }
 }
 
 async function serve(path: string, request: Request): Promise<Response> {
+  const lazy = PRECACHE.lazy.includes(path);
   // A cache that can't be read (storage cleared or full) falls back to the network.
-  const cached = await caches.open(cacheName).then(cache => cache.match(path)).catch(() => undefined);
-  const response = cached ?? await fetch(request);
+  let cache: Cache | undefined;
+  let cached: Response | undefined;
+  try {
+    cache = await caches.open(cacheName);
+    const match = await cache.match(path);
+    if (!lazy || isRuntime(match)) cached = match;
+    else cached = (await previousRuntime(path, await oldCaches()))?.runtime;
+  } catch (error) {
+    console.warn('sw.cache-read-failed', { path, error });
+  }
+  const response = cached ?? await (lazy ? fetchRuntime(request) : fetch(request));
+  if (!cached && cache && lazy && isRuntime(response)) {
+    try {
+      await cache.put(path, response.clone());
+    } catch (error) {
+      console.warn('sw.cache-write-failed', { path, error });
+    }
+  }
   const copy = new Response(response.body, response);
   for (const [name, value] of Object.entries(isolation)) copy.headers.set(name, value);
   return copy;
@@ -43,7 +104,7 @@ async function serve(path: string, request: Request): Promise<Response> {
 self.addEventListener('install', event => event.waitUntil(install()));
 
 // Let the browser wait until all tabs using the previous build have closed.
-self.addEventListener('activate', event => event.waitUntil(removeOldCaches()));
+self.addEventListener('activate', event => event.waitUntil(activate()));
 
 self.addEventListener('fetch', event => {
   const { request } = event;

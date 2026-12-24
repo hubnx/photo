@@ -6,9 +6,15 @@ export function buildPrecache(files: Record<string, string | Uint8Array>) {
   const names = Object.keys(files).filter(name => !name.startsWith('models/')).sort();
   // Give each worker its own cache even when only a file at a stable URL changed.
   const hash = createHash('sha256');
-  for (const name of names) hash.update(name).update(files[name]!);
-  const paths = names.filter(name => name !== 'sw.js').map(name => '/' + name);
-  return { version: hash.digest('hex'), paths };
+  const paths: string[] = [];
+  const lazy: string[] = [];
+  for (const name of names) {
+    hash.update(name).update(files[name]!);
+    if (name === 'sw.js') continue;
+    const list = name.endsWith('.wasm') ? lazy : paths;
+    list.push('/' + name);
+  }
+  return { version: hash.digest('hex'), paths, lazy };
 }
 
 export const offline: Plugin = {
