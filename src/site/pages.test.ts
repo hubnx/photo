@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { modelLicences, type Job } from '@hubnx/picture-models';
 import { modelSpecFor } from '../../packages/picture-models/src/models';
 import viteConfig from '../../vite.config.ts';
-import { buildSitemap, FOOTER_LINKS, modelExtras, renderFooter, SITE_PAGES, SITE_URL } from './pages';
+import { buildSitemap, FOOTER_LINKS, ICON_LINKS, modelExtras, renderFooter, SITE_PAGES, SITE_URL } from './pages';
 
 // Read from disk: under vitest a `?raw` CSS import is an empty string, which every check would pass.
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -48,6 +48,17 @@ describe('footer links', () => {
     }
     expect(html).toContain('href="/privacy/" aria-current="page"');
   });
+});
+
+it('names icons that are there, each PNG as large as it says', () => {
+  const file = (path: string) => readFileSync(new URL(`../../public${path}`, import.meta.url));
+  const { icons } = JSON.parse(file('/manifest.webmanifest').toString()) as { icons: { src: string; sizes: string }[] };
+  // An iPhone's icon says no size in its link: 180 px is what every iPhone asks for.
+  const links = ICON_LINKS.map(({ rel, href, sizes }) => ({ src: href, sizes: rel === 'apple-touch-icon' ? '180x180' : sizes }));
+  for (const { src, sizes } of [...icons, ...links]) {
+    if (sizes === 'any') expect(file(src).toString(), src).toMatch(/^<svg /);
+    else expect(`${file(src).readUInt32BE(16)}x${file(src).readUInt32BE(20)}`, src).toBe(sizes);
+  }
 });
 
 it('says on the privacy page where each model in use is downloaded from', () => {

@@ -27,6 +27,13 @@ export function buildInputs(rootDir: string): Record<string, string> {
   ]);
 }
 
+/** Every page's icons: the tab's, which Safari before 26 can't draw as SVG, and an iPhone's home screen's. */
+export const ICON_LINKS = [
+  { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' },
+  { rel: 'icon', type: 'image/svg+xml', sizes: 'any', href: '/favicon.svg' },
+  { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+];
+
 export function renderHeader(): string {
   return '<header class="site-header"><div class="site-wrap"><a class="site-brand" href="/">hubnx Photo</a></div></header>';
 }
@@ -81,7 +88,10 @@ export function sitePagesPlugin(): Plugin {
           .replace('<!--site-header-->', () => renderHeader())
           .replace('<!--site-footer-->', () => renderFooter(current))
           .replace('<!--more-from-hub-nexus-->', () => moreCards);
-        return openOutboundLinksInNewTab(filled, SITE_URL);
+        return {
+          html: openOutboundLinksInNewTab(filled, SITE_URL),
+          tags: ICON_LINKS.map((attrs) => ({ tag: 'link', attrs, injectTo: 'head' })),
+        };
       },
     },
     generateBundle() {
