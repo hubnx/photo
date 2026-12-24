@@ -3,6 +3,7 @@
 
 import * as ort from 'onnxruntime-web/webgpu';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+import backgroundGraphUrl from '../graphs/birefnet-lite-512.bin?url&inline';
 import type { Backend } from './backend';
 import { downloadJobFiles } from './cache';
 import {
@@ -95,6 +96,16 @@ const ERRORS_ONLY = 3;
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
+ * The background model's steps as graphs/make.py arranges them, for they need a fifth of the memory the model's own do.
+ * They read their weights from the model's own file, under the name `weights`.
+ */
+const unpackBackgroundGraph = async (): Promise<Uint8Array> => {
+  const packed = Uint8Array.from(atob(backgroundGraphUrl.split(',')[1]!), (letter) => letter.charCodeAt(0));
+  const unpacked = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(unpacked).arrayBuffer());
+};
+
+/**
  * ONNX Runtime's words when it couldn't start, its own file not arriving included. It never tries again by itself, so its
  * worker is spent. A computer without WebGPU is another matter: there WASM still starts.
  */
@@ -131,6 +142,13 @@ if (!workerScope.name?.startsWith('em-pthread')) {
   const checkAborted = (signal: AbortSignal): void => {
     if (signal.aborted) {
       throw new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled');
+    }
+  };
+
+  /** The page sends no empty picture. One that comes empty lost its pixels for want of memory, as 12 megapixels did on a phone. */
+  const checkArrived = ({ width, height }: ImageBitmap): void => {
+    if (width < 1 || height < 1) {
+      throw new PictureModelsError('out-of-memory', 'picture-models.picture-lost: the picture came without its pixels');
     }
   };
 
@@ -281,8 +299,10 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     };
 
     if (job === 'remove-background') {
-      const modelBytes = files[0]!;
-      const session = await ort.InferenceSession.create(modelBytes, sessionOptions);
+      const session = await ort.InferenceSession.create(await unpackBackgroundGraph(), {
+        ...sessionOptions,
+        externalData: [{ path: 'weights', data: files[0]! }],
+      });
       const inputName = session.inputNames[0];
       const outputName = session.outputNames.at(-1);
       if (!inputName || !outputName) {
@@ -399,10 +419,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     encode: 'png' | undefined,
     signal: AbortSignal,
   ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
-    if (picture.width < 1 || picture.height < 1) {
-      throw new PictureModelsError('picture-too-small', 'picture-models.remove-background: picture is empty');
-    }
-
+    checkArrived(picture);
     const { width, height } = picture;
     const mask = await runWithBackendFallback('remove-background', requestedBackend, signal, async (backend) => {
       const loaded = await loadSessionForJob('remove-background', backend, requestId, signal);
@@ -529,10 +546,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     encode: 'png' | undefined,
     signal: AbortSignal,
   ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
-    if (picture.width < 1 || picture.height < 1) {
-      throw new PictureModelsError('picture-too-small', 'picture-models.select: picture is empty');
-    }
-
+    checkArrived(picture);
     const encoded = await runWithBackendFallback('select', requestedBackend, signal, (backend) =>
       encodePictureForSelection(requestId, picture, backend, signal),
     );
@@ -667,9 +681,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     encode: 'png' | undefined,
     signal: AbortSignal,
   ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
-    if (picture.width < 1 || picture.height < 1) {
-      throw new PictureModelsError('picture-too-small', 'picture-models.remove-object: picture is empty');
-    }
+    checkArrived(picture);
     if (brushed.width < 1 || brushed.height < 1 || brushed.values.length !== brushed.width * brushed.height) {
       throw new PictureModelsError('empty-mask', 'picture-models.remove-object: brushed mask is invalid');
     }
@@ -751,6 +763,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     encode: 'png' | undefined,
     signal: AbortSignal,
   ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
+    checkArrived(picture);
     const { width, height } = picture;
     if (width < UPSCALE_TILE_SIDE || height < UPSCALE_TILE_SIDE) {
       throw new PictureModelsError(

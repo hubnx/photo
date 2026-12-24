@@ -172,6 +172,24 @@ describe('Cache API model downloads', () => {
         fetchImpl: shortFetch as unknown as typeof fetch,
       }),
     ).rejects.toMatchObject({ code: 'download-failed' });
+    await expect(
+      downloadCachedFile('https://example.test/wrong-size.onnx', {
+        cache,
+        expectedBytes: 2,
+        fetchImpl: vi.fn(async () => streamingResponse([new Uint8Array([0x08, 0x08]), new Uint8Array([0x12])])) as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow('expected 2 bytes from https://example.test/wrong-size.onnx, got 3');
+    // One that never ends is given up as soon as it is too long.
+    const cancel = vi.fn();
+    const endless = new ReadableStream({ pull: (controller) => controller.enqueue(new Uint8Array([0x08, 0x08])), cancel });
+    await expect(
+      downloadCachedFile('https://example.test/wrong-size.onnx', {
+        cache,
+        expectedBytes: 5,
+        fetchImpl: vi.fn(async () => new Response(endless)) as unknown as typeof fetch,
+      }),
+    ).rejects.toThrow('expected 5 bytes from https://example.test/wrong-size.onnx, got 6 or more');
+    expect(cancel).toHaveBeenCalledOnce();
     expect(cache.entries.has('https://example.test/wrong-size.onnx')).toBe(false);
 
     // Non-ONNX bytes served as application/octet-stream

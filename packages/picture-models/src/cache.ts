@@ -1,6 +1,6 @@
 // Model file downloads through the Cache API ('picture-models-v1') with streaming progress and AbortSignal cancelling.
 
-import { PictureModelsError } from './types';
+import { isOutOfMemoryError, PictureModelsError } from './types';
 
 export const MODEL_CACHE_NAME = 'picture-models-v1';
 
@@ -44,17 +44,6 @@ function parseContentLength(response: Response, fallback?: number): number | und
     if (Number.isFinite(parsed) && parsed > 0) return parsed;
   }
   return fallback && fallback > 0 ? fallback : undefined;
-}
-
-function concatChunks(chunks: readonly Uint8Array[], totalLength: number): Uint8Array<ArrayBuffer> {
-  const buffer = new ArrayBuffer(totalLength);
-  const combined = new Uint8Array(buffer);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return combined;
 }
 
 function isHtmlContentType(response: Response): boolean {
@@ -151,27 +140,42 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
     };
     signal?.addEventListener('abort', onAbort, { once: true });
 
-    const chunks: Uint8Array[] = [];
-    let loadedBytes = 0;
-
     try {
+      // One piece of the file's size from the start: chunks and then a copy of them would take a model's 98 MB twice.
+      let arrived = new Uint8Array(expectedBytes ?? 0);
+      let loadedBytes = 0;
       for (;;) {
         throwIfAborted(signal);
         const { done, value } = await reader.read();
         if (done) break;
         if (value && value.byteLength > 0) {
-          chunks.push(value);
-          loadedBytes += value.byteLength;
+          const end = loadedBytes + value.byteLength;
+          if (end > arrived.byteLength) {
+            if (expectedBytes !== undefined) {
+              throw new PictureModelsError(
+                'download-failed',
+                `picture-models.download-failed: expected ${expectedBytes} bytes from ${url}, got ${end} or more`,
+              );
+            }
+            const larger = new Uint8Array(Math.max(end, 2 * arrived.byteLength));
+            larger.set(arrived);
+            arrived = larger;
+          }
+          arrived.set(value, loadedBytes);
+          loadedBytes = end;
           onProgress?.(loadedBytes, totalBytes);
         }
       }
       throwIfAborted(signal);
+      bytes = arrived.subarray(0, loadedBytes);
     } catch (error) {
+      onAbort(); // what is left of the file has no use
       if (signal?.aborted) {
         throw new PictureModelsError('cancelled', 'picture-models.download-cancelled: model download was cancelled', {
           cause: error,
         });
       }
+      if (error instanceof PictureModelsError || isOutOfMemoryError(error)) throw error;
       throw new PictureModelsError(
         'download-failed',
         `picture-models.download-failed: stream interrupted while reading ${url}`,
@@ -181,8 +185,6 @@ export async function downloadCachedFile(url: string, options: DownloadOptions =
       signal?.removeEventListener('abort', onAbort);
       reader.releaseLock();
     }
-
-    bytes = concatChunks(chunks, loadedBytes);
   } else {
     try {
       const buffer = await response.arrayBuffer();

@@ -25,10 +25,14 @@ interface PendingRequest {
 }
 
 let worker: Worker | null = null;
-let workerGeneration = 0;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
+const openSelections = new Set<Selection>(); // what they click on lives in the worker
 let bundled = false;
+
+/** How long the worker stays after its last job on a phone, whose system ends a page that takes too much memory. */
+const STAYS_ON_PHONE_MS = 10_000;
+let leaving: ReturnType<typeof setTimeout> | undefined;
 
 /** Call before the first job, including preload. The worker name survives release and restart. */
 export function useBundledModels(): void {
@@ -43,6 +47,17 @@ function terminateWorker(): void {
   if (!worker) return;
   worker.terminate();
   worker = null;
+  openSelections.clear();
+  clearTimeout(leaving);
+}
+
+/** Called when a job or a selection has ended. */
+function leaveSoonOnPhone(): void {
+  clearTimeout(leaving);
+  if (!globalThis.matchMedia?.('(pointer: coarse)').matches) return;
+  leaving = setTimeout(() => {
+    if (pending.size === 0 && openSelections.size === 0) terminateWorker();
+  }, STAYS_ON_PHONE_MS);
 }
 
 function rejectAllPending(error: PictureModelsError): void {
@@ -112,6 +127,7 @@ function ensureWorker(): Worker {
 
     pending.delete(message.requestId);
     entry.cleanupAbort?.();
+    leaveSoonOnPhone();
 
     if (message.type === 'error') {
       entry.reject(new PictureModelsError(message.code, message.message));
@@ -138,7 +154,6 @@ function ensureWorker(): Worker {
     );
   });
 
-  workerGeneration += 1;
   worker = created;
   return created;
 }
@@ -198,6 +213,7 @@ function sendRequest(
         if (!pending.has(requestId)) return;
         pending.delete(requestId);
         activeWorker.postMessage({ type: 'cancel', requestId } satisfies WorkerRequest);
+        leaveSoonOnPhone();
         reject(new PictureModelsError('cancelled', 'picture-models.cancelled: job was cancelled'));
       };
       options.signal.addEventListener('abort', onAbort, { once: true });
@@ -282,13 +298,9 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
   }
 
   const { encodingId } = payload;
-  const handleGeneration = workerGeneration;
-  let closed = false;
-  const isStale = () => closed || !worker || handleGeneration !== workerGeneration;
-
-  return {
+  const selection: Selection = {
     async select(points: { include: Point[]; exclude?: Point[] }): Promise<{ mask: Mask; confidence: number; png?: Blob }> {
-      if (isStale()) {
+      if (!openSelections.has(selection)) {
         throw new PictureModelsError('cancelled', 'picture-models.select: selection has already been closed');
       }
       if (points.include.length === 0 && (points.exclude?.length ?? 0) === 0) {
@@ -315,14 +327,13 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
         : { mask: result.mask, confidence: result.confidence };
     },
     close(): void {
-      if (isStale()) {
-        closed = true;
-        return;
-      }
-      closed = true;
+      if (!openSelections.delete(selection)) return;
       worker?.postMessage({ type: 'close-selection', encodingId } satisfies WorkerRequest);
+      leaveSoonOnPhone();
     },
   };
+  openSelections.add(selection);
+  return selection;
 }
 
 export async function removeObject(
@@ -445,6 +456,7 @@ export async function release(jobs?: Job[]): Promise<void> {
     throw new PictureModelsError('failed', 'picture-models.protocol: unexpected release response');
   }
 
+  if (!jobs || jobs.includes('select')) openSelections.clear(); // the worker closed them with their model
   if (payload.remainingCount === 0 && pending.size === 0) {
     terminateWorker();
   }

@@ -160,6 +160,42 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     expect(secondWorker.posted.at(-1)?.request.type).toBe('select');
   });
 
+  it('ends the worker soon after the last job on a phone, though not while a selection is open', async ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+    let isPhone = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: isPhone && query === '(pointer: coarse)' }));
+    const selection = await prepareSelection(new FakeBitmap(16, 16) as unknown as ImageBitmap);
+    const first = FakeWorker.instances[0]!;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(first.terminated).toBe(false);
+    selection.close();
+    await vi.advanceTimersByTimeAsync(9_000);
+    await preload(['upscale']); // another job in time puts it off
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(first.terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(first.terminated).toBe(true);
+
+    // Released with its model, a selection is closed, though another model keeps the worker.
+    const released = await prepareSelection(new FakeBitmap(16, 16) as unknown as ImageBitmap);
+    const second = FakeWorker.instances[1]!;
+    second.onRequest = (self, request) => {
+      if (request.type !== 'release') return;
+      queueMicrotask(() => self.emit({ type: 'result', requestId: request.requestId, payload: { kind: 'release', remainingCount: 1 } }));
+    };
+    await release(['select']);
+    released.close();
+    expect(second.posted.at(-1)?.request.type).toBe('release');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(second.terminated).toBe(true);
+
+    isPhone = false;
+    await preload(['upscale']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeWorker.instances.map(({ terminated }) => terminated)).toEqual([true, true, false]);
+  });
+
   it('wraps bitmap clone failures as PictureModelsError out-of-memory with cause', async () => {
     // An AbortError too: nobody cancelled this job.
     const cloneError = new DOMException('Could not allocate bitmap', 'AbortError');

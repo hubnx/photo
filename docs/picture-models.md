@@ -7,7 +7,7 @@ The one package hubnx Photo and hubnx Design call for the jobs that run on a mod
 - **One function per job.** No app touches a model, onnxruntime-web or a backend directly.
 - **It runs in its own Web Worker**, so a 5–20 s job never freezes the editor. Pictures go in and come out as `ImageBitmap`. **The caller keeps its bitmap**: the package copies it before moving the copy to the worker, so the editor's picture stays drawable and undoable.
 - **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background, the selection for a click, and the brushed area for removing an object. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. Design keeps the original picture plus the mask, so nothing is lost (asked 2026-11-21), and Photo's edge brush edits the same mask.
-- **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start).
+- **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start). On a phone the worker also ends by itself, 10 s after the last job, unless a selection is still open.
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). Design stores pictures and masks as files, and encoding a 12-megapixel PNG on the editor's thread would freeze it for about a second.
 - **WebGPU first, checked; WASM otherwise.** A broken result on WebGPU, or a mask with nothing over half opaque, is run again on WASM, whose answer counts; when WASM does better, that computer stays on WASM, remembered (Gate 0: this Mac's AMD GPU gives masks of 4 to 39 out of 255). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
 - **Licences come from the package**: `modelLicences()` returns each model's name, licence and text for the `/licenses/` page.
@@ -58,6 +58,20 @@ export class PictureModelsError extends Error {
 | Select | SlimSAM-77 quantized (Apache-2.0) | 13.8 MB | encode 22 s once, then 0.35–0.5 s a click |
 | Remove an object | MI-GAN pipeline v2 (MIT) | 28 MB | 3.6–4.3 s |
 | Upscale | Real-ESRGAN general-x4v3 (BSD-3-Clause), served by us | 4.8 MB | 58 s for 16 tiles, one thread, at a load of 35 |
+
+### The background model runs by steps of our own (2026-12-24)
+
+Two phones with 4 GB could not run the model as published. An iPhone SE ends a page at 1,536 MB, and ONNX Runtime took 2,131 MB for one picture, because the model's deformable convolutions sample 49 points around each of 128 × 128 places in one go. `packages/picture-models/graphs/make.py` puts the same steps together so that a few rows are done at a time. The browser runs those, `graphs/birefnet-lite-512.bin` (62 KB, inside the worker's script), with the weights of the model's own file, which is downloaded as before.
+
+| ONNX Runtime 1.31.1 on one thread of a busy Mac | As published | By our steps |
+|---|---|---|
+| Ready after | 25–27 s | 9 s |
+| Its memory when ready | 308 MB | 172 MB |
+| Its memory after a picture | 2,131 MB | 457 MB |
+| A picture takes | 21–29 s | 23–36 s |
+| The masks of three pictures | | 0.001 of 255 apart on average, 1.1 at most |
+
+The steps name each weight's place in the model's own file, so another revision of the model needs them made again, as the head of the script says. It prints the SHA-256 of the model's file and of what it made; the worker's test expects both.
 
 ## hubnx Design's answers (2026-11-30)
 

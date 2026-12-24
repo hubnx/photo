@@ -1,4 +1,6 @@
+import { hash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { JOB_MODELS } from './models';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 interface MockSession {
@@ -243,6 +245,23 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(session.run.mock.calls.map(([, options]) => options)).toEqual([{ logSeverityLevel: 3 }]);
   });
 
+  it("runs the background model by our own steps, whose weights all lie in the model's own file", async () => {
+    const file = new Uint8Array([0x08, 0x08, 0x12]);
+    downloadJobFilesMock.mockResolvedValue([file]);
+    createSessionMock.mockResolvedValue(makeBgSession(SUBJECT));
+    await (await bootWorker()).send(removeFrom(1));
+    const [graph, { externalData }] = createSessionMock.mock.calls[0]!;
+    expect(externalData).toEqual([{ path: 'weights', data: file }]);
+    // The file graphs/make.py read and what it made of it, by its own words: neither changes without the other.
+    const { expectedBytes, sha256 } = JOB_MODELS['remove-background'].files[0]!;
+    expect(sha256).toBe('eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516');
+    expect(hash('sha256', graph)).toBe('2a47f9bc0d59c0103ba5a21d5c02cd2c9ffb22429f75218983b9b0659d944adc');
+    const places = new TextDecoder('latin1').decode(graph).matchAll(/offset[^]{2}(\d+)[^]{4}length[^]{2}(\d+)/g);
+    const ends = Array.from(places, ([, offset, length]) => Number(offset) + Number(length));
+    expect(ends.length).toBeGreaterThan(300);
+    expect(Math.max(...ends)).toBeLessThanOrEqual(expectedBytes!);
+  });
+
   it('has WASM look again when the clicks select nothing, or everything, on WebGPU', async () => {
     const tensor = (data: Float32Array, dims: number[]) => ({ type: 'float32', data, dims, dispose: vi.fn() });
     /** The logits of the mask's top and bottom half: above 0 is selected. */
@@ -354,6 +373,21 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     });
     expect(response.type).toBe('result');
     expect(worker.messages.some((message) => message.type === 'backend-fallback')).toBe(true);
+  });
+
+  it('says out of memory for a picture that lost its pixels on the way', async () => {
+    const worker = await bootWorker();
+    const lost = { requestId: 1, backend: 'webgpu', picture: new FakeBitmap(0, 0) as unknown as ImageBitmap } as const;
+    const brushed = { width: 4, height: 4, values: new Uint8ClampedArray(16).fill(255) };
+    for (const request of [
+      { ...lost, type: 'remove-background' },
+      { ...lost, type: 'prepare-selection' },
+      { ...lost, type: 'remove-object', brushed },
+      { ...lost, type: 'upscale', factor: 2 },
+    ] as const) {
+      expect(await worker.send(request)).toMatchObject({ type: 'error', code: 'out-of-memory' });
+    }
+    expect(createSessionMock).not.toHaveBeenCalled();
   });
 
   it("tells a job that broke from a runtime that couldn't be fetched", async () => {
