@@ -1,0 +1,35 @@
+/* The whole screen on a phone. Each rule says [data-phone] and [open], or tokens.css's room for the phone's edges, meant for smaller dialogs, wins. */
+[data-phone] .page-sheet[open] {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--page);
+}
+.page-sheet .popup-body {
+  height: 100%;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding: var(--inset-top) var(--inset-right) var(--inset-bottom) var(--inset-left);
+}
+.page-sheet .popup-head { padding: var(--space-4) var(--space-4) var(--space-4) var(--space-16); border-bottom: 1px solid var(--line); }
+.page-sheet .popup-head h2 { font: 600 var(--size-16) / 1.25 var(--font); }
+.page-sheet .popup-close { width: var(--touch); height: var(--touch); border-radius: var(--radius); }
+.page-sheet iframe { width: 100%; height: 100%; border: 0; }
+
+/* In the middle of a tablet, clear of its edges. A phone on its side is as wide, and too low for that. */
+@media (min-width: 48.0625rem) and (min-height: 37.5rem) {
+  [data-phone] .page-sheet[open] {
+    width: min(48rem, 100%); /* a tablet held upright is narrower than that in the largest interface */
+    height: 85dvh;
+    max-height: 60rem;
+    margin: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+  }
+  .page-sheet .popup-body { padding: 0; }
+}

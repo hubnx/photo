@@ -7,12 +7,13 @@ export const LAYOUT_BREAKPOINTS = {
   sidewaysMaxHeight: 500,
 } as const;
 
-/** By the layout, not the width: a large phone on its side is wider than a small tablet. */
+/** Floating by the layout, not the width: a large phone on its side is wider than a small tablet. Only a mouse drops pictures. */
 export function startScreen({ layout, finePointer }: { layout: ShellLayout; finePointer: boolean }) {
   const floating = layout === 'narrow' || layout === 'sideways-phone';
   return {
     floating,
-    title: floating && !finePointer ? 'Edit a picture' : 'Drop a picture here',
+    title: finePointer ? 'Drop a picture here' : 'Edit a picture',
+    hint: finePointer && !floating, // "or paste one": that takes a keyboard
   };
 }
 

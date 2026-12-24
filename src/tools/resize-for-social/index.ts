@@ -1,11 +1,11 @@
 import { platformSizes, type PlatformId } from '@hubnx/web-parts/platform-sizes';
 import { count } from '../../core/count';
-import { pictureWord } from '../../core/phone';
-import { saveFile } from '../../core/save-file';
+import { phone, pictureWord } from '../../core/phone';
+import { saveFile, SAVED_WHERE, savePictures } from '../../core/save-file';
 import type { Picture, Tool } from '../../core/types';
 import { DOWNLOAD_SIZE_MB, formatProgress, isDownloadFailure } from '../remove-background/messages';
 import { hasModelDownloaded, markModelDownloaded } from '../remove-background/state';
-import { archive } from './archive';
+import { archive, crops } from './archive';
 import { cutOutBox, draw, findSubject, type Subject } from './frame';
 import '../controls.css';
 import './panel.css';
@@ -72,10 +72,10 @@ export const resizeForSocial: Tool = {
       download.disabled = !picture || saving !== null || !rows.some(row => row.input.checked);
       notice.hidden = hasModelDownloaded();
     }
-    /** The search's words; a zip in the making has the line to itself. */
+    /** The search's words. They follow each other only: what a download is doing, or what became of it, stays. */
     function say(words: string) {
+      if (status.value === found) status.value = words;
       found = words;
-      if (!saving) status.value = words;
     }
     list.addEventListener('change', update);
     list.querySelectorAll('button').forEach(button => {
@@ -113,6 +113,7 @@ export const resizeForSocial: Tool = {
       search = new AbortController();
       const { signal } = search;
       subject = cutOut ?? undefined;
+      if (!saving) status.value = found; // a new search has the line again
       say('');
       preview();
       if (!picture || cutOut || !keep.checked) return;
@@ -168,18 +169,27 @@ export const resizeForSocial: Tool = {
       saving = new AbortController();
       const { signal } = saving;
       update();
+      const chosen = rows.filter(row => row.input.checked);
+      let files: File[] = [];
+      let total = 0;
       try {
-        const sizes = rows.filter(row => row.input.checked).map(row => row.size);
-        const zip = await archive(picture, sizes, subject, signal);
+        files = await crops(picture, chosen.map(row => row.size), subject, signal);
+        total = files.length;
+        const zip = phone ? null : await archive(files);
         if (signal.aborted) return;
-        const saved = await saveFile(zip, 'platform-sizes.zip');
+        const saved = zip ? await saveFile(zip, 'platform-sizes.zip') : await savePictures(files, signal);
         if (signal.aborted) return;
         if (saved) count('resize-for-social');
-        status.value = found;
+        status.value = saved && phone ? `Saved ${total} ${total === 1 ? 'picture' : 'pictures'}${SAVED_WHERE}.` : found;
       } catch (error) {
         if (signal.aborted) return;
         console.error('resize-for-social.download_failed', error);
-        status.value = `${action} failed. Try fewer sizes.`;
+        // The app saves each by itself. Those it had saved before it failed need no second copy.
+        const done = total - files.length;
+        for (const { input } of chosen.slice(0, done)) input.checked = false;
+        status.value = done
+          ? `Saved ${done} of ${total} pictures${SAVED_WHERE}. Make room on this phone, then save the rest.`
+          : `${action} failed. Try fewer sizes.`;
       }
       saving = null;
       update();

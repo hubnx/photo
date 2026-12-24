@@ -1,0 +1,23 @@
+// What the shell needs to make the phone app: `pnpm exec phone check`, `ios` and `android`.
+
+import type { PhoneApp } from '@hubnx/phone/settings';
+
+const app: PhoneApp = {
+  slug: 'photo',
+  name: 'hubnx Photo',
+  version: '1.0.0',
+  // The models go inside: the app asks nobody for anything.
+  web: { command: 'pnpm build && node packages/picture-models/src/bundle.ts dist', folder: 'dist' },
+  icon: 'phone/icon.png',
+  // The pages' own (src/styles/tokens.css, --page).
+  background: { light: '#ffffff', dark: '#0a0a0a' },
+  oldest: { ios: '26.0', android: 26 },
+  turns: true,
+  opens: ['image'],
+  reasons: {
+    photos: 'hubnx Photo puts the pictures you save among your photos.',
+    camera: 'hubnx Photo opens the picture you take with your camera, to edit it here.',
+  },
+};
+
+export default app;

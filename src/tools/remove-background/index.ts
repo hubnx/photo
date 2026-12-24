@@ -3,14 +3,15 @@ import './remove-background.css';
 import { Check, CircleAlert, createElement, Images, type IconNode } from 'lucide';
 import type { Progress } from '@hubnx/picture-models';
 import { count } from '../../core/count';
-import { pictureWord } from '../../core/phone';
-import { saveFile } from '../../core/save-file';
+import { phone } from '../../core/phone';
+import { saveFile, savePictures } from '../../core/save-file';
 import type { Editor, Tool } from '../../core/types';
 import {
   BATCH_ZIP_NAME,
   describeError,
   FIRST_RUN_NOTICE,
   formatBatchStatus,
+  formatPhoneBatchStatus,
   STEP_NAME,
   ZipError,
   type ErrorDescription,
@@ -54,6 +55,8 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
   let observedBitmap: ImageBitmap | null = editor.picture()?.bitmap ?? null;
   let lastError: ErrorDescription | null = null;
   let lastBatchStatus: string | null = null;
+  // In the phone app: cut-outs that may not be saved yet. A sheet closed by mistake would lose minutes of work.
+  let unsaved: BatchRunResult | null = null;
   let shownMessage: HTMLElement | null = null;
   let isDisposed = false;
 
@@ -197,6 +200,12 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
   statusCopy.className = 'rb-status-copy';
   statusBox.append(createPanelIcon(Check), statusCopy);
 
+  const saveAgainButton = document.createElement('button');
+  saveAgainButton.type = 'button';
+  saveAgainButton.className = 'button button-secondary rb-save-again';
+  saveAgainButton.textContent = 'Save again';
+  saveAgainButton.hidden = true;
+
   // Sticky foot: first-run download notice and main action / Cancel (§5)
   const foot = document.createElement('div');
   foot.className = 'rb-foot tool-foot';
@@ -242,7 +251,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
   // Messages come first so a phone's short panel doesn't hide them behind the foot.
   const settings = document.createElement('div');
   settings.className = 'rb-settings tool-settings';
-  settings.append(progressBox, errorBox, statusBox, intro, backdropSection, batchSection);
+  settings.append(progressBox, errorBox, statusBox, saveAgainButton, intro, backdropSection, batchSection);
   root.append(settings, foot);
   panel.replaceChildren(root);
 
@@ -361,6 +370,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
 
     progressBox.hidden = !isRunning;
     batchButton.disabled = isRunning;
+    saveAgainButton.hidden = unsaved === null || isRunning;
 
     if (lastError) {
       // Writing the same words again would make the alert read them out again.
@@ -428,6 +438,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
 
     lastError = null;
     lastBatchStatus = null;
+    unsaved = null;
 
     const controller = new AbortController();
     startWorking(controller, `Picture 1 of ${picked.length}: Removing background…`);
@@ -443,11 +454,16 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
         },
       });
       if (result && !controller.signal.aborted) {
+        if (phone) {
+          unsaved = result;
+          finishWorking(controller); // the phone's sheet may stay open for long
+          await saveUnsaved();
+          return;
+        }
         const saved = await saveFile(result.zipBlob, BATCH_ZIP_NAME);
         if (!saved || controller.signal.aborted) return;
         count('remove-background');
-        lastBatchStatus = formatBatchStatus(result.fileNames.length, result.leftOut)
-          .replace('Downloaded', pictureWord('Downloaded'));
+        lastBatchStatus = formatBatchStatus(result.fileNames.length, result.leftOut);
       }
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -458,7 +474,34 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
     }
   }
 
+  async function saveUnsaved(): Promise<void> {
+    const batch = unsaved;
+    if (!batch) return;
+    const { pictures, fileNames, leftOut } = batch;
+    lastError = null;
+    lastBatchStatus = formatPhoneBatchStatus(fileNames.length, leftOut, false);
+    saveAgainButton.disabled = true;
+    syncUi();
+    let saved = false;
+    let failure: ErrorDescription | null = null;
+    try {
+      saved = await savePictures(pictures);
+    } catch (error) {
+      console.error('remove_background.save_failed', error);
+      failure = describeError(new ZipError(error), pictures.length);
+    }
+    if (unsaved !== batch) return; // others were chosen meanwhile, or the panel is closed
+    if (saved) {
+      lastBatchStatus = formatPhoneBatchStatus(fileNames.length, leftOut, true);
+      unsaved = null;
+    }
+    if (failure) lastError = failure;
+    saveAgainButton.disabled = false;
+    syncUi();
+  }
+
   runButton.addEventListener('click', onRunClick);
+  saveAgainButton.addEventListener('click', () => void saveUnsaved());
   cancelButton.addEventListener('click', onCancelClick);
   batchButton.addEventListener('click', onBatchClick);
   batchInput.addEventListener('change', onBatchInputChange);
@@ -471,6 +514,7 @@ function openPanel(panel: HTMLElement, editor: Editor): () => void {
     activeController?.abort();
     activeController = null;
     activeSingleBitmap = null;
+    unsaved = null;
     stopEditor();
     runButton.removeEventListener('click', onRunClick);
     cancelButton.removeEventListener('click', onCancelClick);

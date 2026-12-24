@@ -1,4 +1,5 @@
 import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
+import { pictureWord } from '../../core/phone';
 import type { StepName } from '../../core/types';
 
 export type UpscaleFactor = 2 | 4;
@@ -158,12 +159,12 @@ export function formatUpscaleError(error: unknown, factor: UpscaleFactor): Upsca
       case 'out-of-memory':
         if (factor === 4) {
           return {
-            message: "This picture is too large for this browser's memory at 4×. Try 2× instead, or make it smaller first.",
+            message: `This picture is too large for this ${pictureWord('browser')}'s memory at 4×. Try 2× instead, or make it smaller first.`,
             offer2x: true,
           };
         }
         return {
-          message: "This picture is too large for this browser's memory. Make it smaller, then try again.",
+          message: `This picture is too large for this ${pictureWord('browser')}'s memory. Make it smaller, then try again.`,
           offer2x: false,
         };
       case 'picture-too-small':

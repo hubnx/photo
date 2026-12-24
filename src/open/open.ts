@@ -1,3 +1,4 @@
+import { phone } from '../core/phone';
 import type { Editor } from '../core/types';
 import { isQuestion, OpenError } from './error';
 import { sniffFormat, type Format } from './format';
@@ -25,7 +26,9 @@ async function decode(file: File, format: Format): Promise<ImageBitmap> {
     if (format === 'heic') {
       throw new OpenError(
         'heic',
-        "This browser can't open HEIC pictures. Open this page in Safari, or upload the picture from your iPhone, which sends a JPEG.",
+        phone
+          ? "This phone can't open HEIC pictures. Save the picture as a JPEG in the app it came from, then open that one."
+          : "This browser can't open HEIC pictures. Open this page in Safari, or upload the picture from your iPhone, which sends a JPEG.",
         { cause },
       );
     }
@@ -38,12 +41,14 @@ const opens = new WeakMap<Editor, { begun: number; latest: number }>();
 type OnError = (error: OpenError, file: File) => void;
 
 async function openFirst(
-  files: File[],
+  files: (File | Promise<File>)[],
   editor: Editor,
   accepted: Accepted,
+  finishChange?: () => void,
   transfer?: { onError?: OnError; onPicture?: () => void },
 ) {
   const ask = (tooLarge?: OpenError) => {
+    finishChange?.(); // made now, a change that waits in a tool counts among those that would be lost
     if (editor.isUnsaved() && editor.picture()?.bitmap !== accepted.losing) {
       throw new OpenError('unsaved', "Your changes to this picture aren't downloaded yet. Opening another one loses them.");
     }
@@ -57,7 +62,8 @@ async function openFirst(
   if (!transfer) order.latest = mine;
   let file: File | undefined;
   try {
-    for (file of files) {
+    for (const next of files) {
+      file = await next;
       let header = new Uint8Array(await file.slice(0, 3).arrayBuffer());
       if (sniffFormat(header) !== 'jpg') header = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
       if (isSuperseded()) return;
@@ -66,8 +72,9 @@ async function openFirst(
       order.latest = mine;
       transfer?.onPicture?.();
 
-      ask(await checkHeaderSize(file, format, header));
+      const tooLarge = await checkHeaderSize(file, format, header);
       if (isSuperseded()) return;
+      ask(tooLarge);
 
       const bitmap = await decode(file, format);
       if (isSuperseded()) return bitmap.close();
@@ -97,8 +104,14 @@ async function openFirst(
   }
 }
 
-export function openFile(file: File, editor: Editor, accepted: Accepted = {}): Promise<void> {
-  return openFirst([file], editor, accepted);
+/**
+ * The picture may still be on its way: it takes its place among the others now, not when it comes. Until then the one
+ * that is open can be changed, so `finishChange` is called again right before it would give way.
+ */
+export function openFile(
+  file: File | Promise<File>, editor: Editor, accepted: Accepted = {}, finishChange?: () => void,
+): Promise<void> {
+  return openFirst([file], editor, accepted, finishChange);
 }
 
 /**
@@ -110,11 +123,12 @@ export function attachDropAndPaste(
   editor: Editor,
   onError?: OnError,
   onPicture?: () => void,
+  finishChange?: () => void,
 ): () => void {
   const receive = (files?: FileList) => {
     if (!files?.length) return;
     // Drag and clipboard data are only available during the event.
-    void openFirst(Array.from(files), editor, {}, { onError, onPicture });
+    void openFirst(Array.from(files), editor, {}, finishChange, { onError, onPicture });
   };
   const onDragOver = (event: DragEvent) => event.preventDefault();
   const onDrop = (event: DragEvent) => {

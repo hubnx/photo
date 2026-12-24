@@ -1,4 +1,5 @@
 import { applyTable, type Levels } from '../../adjust';
+import { phone, pictureWord } from '../../core/phone';
 import type { Tool } from '../../core/types';
 import { bitmapToPixels, createFoot, createSlider, make, TOO_LARGE } from '../controls';
 import { changeBitmap, openPreview, type Change } from '../preview';
@@ -7,7 +8,7 @@ import { autoLight, lightStep, lightTable, type Sliders } from './ops';
 const SLIDERS: [keyof Sliders, string][] = [['brightness', 'Brightness'], ['contrast', 'Contrast'], ['exposure', 'Exposure']];
 /** Auto looks at a copy no longer than this: enough to find the darkest and the brightest parts. */
 const AUTO_SIDE = 1024;
-const NO_ROOM_FOR_AUTO = 'This browser has too little memory left for Auto. Close other tabs, then press it again.';
+const NO_ROOM_FOR_AUTO = `This ${pictureWord('browser')} has too little memory left for Auto. Close other ${phone ? 'apps' : 'tabs'}, then press it again.`;
 
 export const lightTool: Tool = {
   id: 'light', name: 'Light', icon: 'sun', group: 'adjust',

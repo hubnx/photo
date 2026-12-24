@@ -38,10 +38,11 @@ async function encode(context: OffscreenCanvasRenderingContext2D, format: 'jpeg'
   throw new Error('resize-for-social.size_limit');
 }
 
-export async function archive({ bitmap, name }: Picture, sizes: PlatformSize[], subject: Subject | undefined,
-  signal: AbortSignal) {
+/** The picture in each size, by its own name. */
+export async function crops({ bitmap, name }: Picture, sizes: PlatformSize[], subject: Subject | undefined,
+  signal: AbortSignal): Promise<File[]> {
   const format = hasTransparency(bitmap) ? 'png' : 'jpeg';
-  const files: Record<string, Uint8Array> = {};
+  const files: File[] = [];
   const canvas = new OffscreenCanvas(1, 1);
   const context = canvas.getContext('2d')!;
   const white = getComputedStyle(document.documentElement).getPropertyValue('--check-a');
@@ -55,9 +56,14 @@ export async function archive({ bitmap, name }: Picture, sizes: PlatformSize[], 
     }
     draw(context, bitmap, size, subject);
     const blob = await encode(context, format, size.maxBytes);
-    files[downloadName(name, format, size.id)] = new Uint8Array(await blob.arrayBuffer());
+    files.push(new File([blob], downloadName(name, format, size.id), { type: blob.type }));
   }
-  // The images are already compressed.
   signal.throwIfAborted();
-  return new Blob([zipSync(files, { level: 0 })], { type: 'application/zip' });
+  return files;
+}
+
+export async function archive(files: File[]): Promise<Blob> {
+  const entries = await Promise.all(files.map(async file => [file.name, new Uint8Array(await file.arrayBuffer())] as const));
+  // The images are already compressed.
+  return new Blob([zipSync(Object.fromEntries(entries), { level: 0 })], { type: 'application/zip' });
 }

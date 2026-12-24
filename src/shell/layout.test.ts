@@ -5,10 +5,11 @@ describe('start screen', () => {
   it('floats Open on a phone, a large one on its side too, and says Drop only where there is a fine pointer', () => {
     const at = (width: number, height: number, finePointer: boolean) => startScreen({ layout: pickLayout(width, height), finePointer });
     for (const [width, height] of [[320, 568], [899, 1100], [568, 320], [920, 420]] as const) {
-      expect(at(width, height, false)).toEqual({ floating: true, title: 'Edit a picture' });
-      expect(at(width, height, true)).toEqual({ floating: true, title: 'Drop a picture here' });
+      expect(at(width, height, false)).toEqual({ floating: true, title: 'Edit a picture', hint: false });
+      expect(at(width, height, true)).toEqual({ floating: true, title: 'Drop a picture here', hint: false });
     }
-    expect(at(900, 700, false)).toEqual({ floating: false, title: 'Drop a picture here' });
+    expect(at(900, 700, false)).toEqual({ floating: false, title: 'Edit a picture', hint: false });
+    expect(at(900, 700, true)).toEqual({ floating: false, title: 'Drop a picture here', hint: true });
   });
 });
 

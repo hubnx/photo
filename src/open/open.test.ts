@@ -71,6 +71,15 @@ describe('opening pictures', () => {
     expect(decode).not.toHaveBeenCalled();
   });
 
+  it("names no other phone, and no browser, in the app's own words about HEIC", async () => {
+    vi.resetModules();
+    vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error()));
+    const message = await (await import('./open')).openFile(heic, createEditor()).catch((error: Error) => error.message);
+    expect(message).toContain("This phone can't open HEIC pictures.");
+    expect(message).not.toMatch(/browser|Safari|iPhone|Android/);
+  });
+
   it('uses native HEIC decoding and gives the phone workaround only when it fails', async () => {
     const { bitmap, decode } = decoder();
     const editor = createEditor();
@@ -166,6 +175,30 @@ describe('opening pictures', () => {
     await expect(openFile(gif, editor, { losing: editor.picture()?.bitmap })).rejects.toMatchObject({ code: 'unsaved' });
     expect(editor.picture()?.bitmap).toBe(edited);
     expect(bitmap.close).toHaveBeenCalledOnce();
+  });
+
+  it('makes the change that waits in a tool before it asks, also one set while the next picture was on its way', async () => {
+    const { bitmap, decode } = decoder();
+    const editor = createEditor();
+    editor.open({ bitmap: { close: vi.fn() } as unknown as ImageBitmap, name: 'first.png' });
+    const edited = { close: vi.fn() } as unknown as ImageBitmap;
+    let waits = false;
+    decode.mockImplementation(async () => { waits = true; return bitmap; });
+    const finish = vi.fn(() => { if (waits) editor.commit('Brightness +30', edited); });
+    await expect(openFile(gif, editor, {}, finish)).rejects.toMatchObject({ code: 'unsaved' });
+    expect(editor.picture()?.bitmap).toBe(edited);
+    expect(bitmap.close).toHaveBeenCalledOnce();
+
+    // One that gave way to a newer picture leaves the newer one's changes alone.
+    waits = false;
+    let arrive!: (file: File) => void;
+    const older = openFile(new Promise<File>((done) => { arrive = done; }), editor, {}, finish);
+    decode.mockResolvedValue(bitmap);
+    await openFile(gif, editor, { losing: edited }, finish);
+    finish.mockClear();
+    arrive(gif);
+    await older;
+    expect(finish).not.toHaveBeenCalled();
   });
 
   it('asks about a change made while the file was read before it decodes the file', async () => {

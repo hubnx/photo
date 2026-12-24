@@ -71,6 +71,10 @@ it('says on the privacy page where each model in use is downloaded from', () => 
   expect(privacy).toContain(`The model that upscales ${says('upscale')[0]}.`);
 });
 
+it('names no phone system and no store on the pages the phone app carries, which the stores refuse', () => {
+  for (const { html } of SITE_PAGES) expect(read(`../../${html}`), html).not.toMatch(/Android|iPhone|iPad|\biOS\b|Google Play|App Store/);
+});
+
 describe('Vite multi-page build inputs', () => {
   it('includes index.html and all four site pages in build.rollupOptions.input', () => {
     const input = viteConfig.build?.rollupOptions?.input as Record<string, string> | undefined;

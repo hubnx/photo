@@ -1,4 +1,6 @@
 import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
+import { phone, pictureWord } from '../../core/phone';
+import { SAVED_WHERE } from '../../core/save-file';
 
 /** History step name committed when removing the background. */
 export const STEP_NAME = 'Remove background';
@@ -12,15 +14,25 @@ export const FIRST_RUN_NOTICE = `Downloads ${DOWNLOAD_SIZE_MB} MB once, then wor
 /** Zip filename used when downloading a batch of cut-outs. */
 export const BATCH_ZIP_NAME = 'no-background.zip';
 
-/** The line shown after a batch download, naming any pictures that are not in the zip. */
-export function formatBatchStatus(done: number, leftOut: readonly string[]): string {
-  if (leftOut.length === 0) {
-    return `Downloaded ${done} ${done === 1 ? 'picture' : 'pictures'} in ${BATCH_ZIP_NAME}.`;
-  }
+/** "19 of 20 pictures", and a sentence naming any that failed. */
+function batchWords(done: number, leftOut: readonly string[]): [pictures: string, missing: string] {
+  if (leftOut.length === 0) return [`${done} ${done === 1 ? 'picture' : 'pictures'}`, ''];
   const names =
     leftOut.length === 1 ? leftOut[0] : `${leftOut.slice(0, -1).join(', ')} and ${leftOut.at(-1)}`;
   const attempt = leftOut.length === 1 ? 'Try it' : 'Try each';
-  return `Downloaded ${done} of ${done + leftOut.length} pictures in ${BATCH_ZIP_NAME}. Left out ${names}. ${attempt} on its own to see why.`;
+  return [`${done} of ${done + leftOut.length} pictures`, ` Left out ${names}. ${attempt} on its own to see why.`];
+}
+
+/** The line shown after a batch download, naming any pictures that are not in the zip. */
+export function formatBatchStatus(done: number, leftOut: readonly string[]): string {
+  const [pictures, missing] = batchWords(done, leftOut);
+  return `Downloaded ${pictures} in ${BATCH_ZIP_NAME}.${missing}`;
+}
+
+/** The same in the phone app, which saves each picture by itself and can't always tell whether the person kept them. */
+export function formatPhoneBatchStatus(done: number, leftOut: readonly string[], saved: boolean): string {
+  const [pictures, missing] = batchWords(done, leftOut);
+  return `${saved ? `Saved ${pictures}${SAVED_WHERE}` : `${pictures} done`}.${missing}`;
 }
 
 export interface BatchPosition {
@@ -70,7 +82,7 @@ export function formatProgress(progress: Progress, batch?: BatchPosition): strin
   return detail;
 }
 
-/** The cut-outs are done, but their zip couldn't be made or downloaded. */
+/** The cut-outs are done, but their zip couldn't be made or downloaded, or the phone wouldn't save them. */
 export class ZipError extends Error {
   constructor(cause: unknown) {
     super('remove_background.zip_failed', { cause });
@@ -88,7 +100,9 @@ export function isDownloadFailure(error: unknown): boolean {
  */
 export function describeError(error: unknown, pictures = 1): ErrorDescription {
   if (error instanceof ZipError) {
-    return pair("The cut-outs couldn't be saved as a zip file.", 'Choose fewer pictures and try again.');
+    return phone
+      ? pair(`${pictures} ${pictures === 1 ? 'cut-out' : 'cut-outs'} couldn't be saved.`, 'Make room on this phone, then try again.')
+      : pair("The cut-outs couldn't be saved as a zip file.", 'Choose fewer pictures and try again.');
   }
 
   // A missing download stops them all alike, and only it has the fix.
@@ -106,7 +120,7 @@ export function describeError(error: unknown, pictures = 1): ErrorDescription {
         );
       case 'out-of-memory':
         return pair(
-          "This picture is too large for this browser's memory.",
+          `This picture is too large for this ${pictureWord('browser')}'s memory.`,
           'Make it smaller, then try again.',
         );
       case 'picture-too-small':

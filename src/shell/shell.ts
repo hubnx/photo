@@ -5,11 +5,12 @@ import { saveFile } from '../core/save-file';
 import { drawPicture } from '../core/draw';
 import type { CloseTool, Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
-import { attachDropAndPaste, isQuestion, openFile, type Accepted, type OpenError } from '../open/open';
+import { attachDropAndPaste, isQuestion, openFile, OpenError, type Accepted } from '../open/open';
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
 import { pickLayout, startScreen, type ShellLayout } from './layout';
+import { openPageSheet } from './page-sheet';
 import {
   applySettings,
   loadSettings,
@@ -38,6 +39,8 @@ export interface ShellOptions {
 }
 
 export interface ShellHandle {
+  /** Opens a picture that comes from elsewhere, another app say, and asks first when changes would be lost. */
+  openPicture(arriving: Promise<File>): Promise<void>;
   /** Selects a tool by id, or closes the active tool when id is null. */
   selectTool(id: string | null): void;
   /** Redraws the picture canvas for the current view and stage size. */
@@ -82,6 +85,13 @@ async function copyPicture(picture: Picture): Promise<void> {
   await navigator.clipboard.write([
     new ClipboardItem({ 'image/png': exportPicture(picture.bitmap, { format: 'png' }) }),
   ]);
+}
+
+function menuSeparator(): HTMLHRElement {
+  const line = document.createElement('hr');
+  line.className = 'shell-menu-separator';
+  line.setAttribute('role', 'separator');
+  return line;
 }
 
 /** Mounts the hubnx Photo shell into container and wires it to the editor and tool list. */
@@ -252,7 +262,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   settingsMenu.setAttribute('aria-label', 'Settings');
   settingsMenu.hidden = true;
 
-  const menuItemButtons: HTMLButtonElement[] = [];
+  const menuItems: HTMLElement[] = [];
   const themeButtons = new Map<ThemePreference, HTMLButtonElement>();
   const sizeButtons = new Map<InterfaceSize, HTMLButtonElement>();
 
@@ -291,11 +301,44 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       button.append(check, label);
       button.addEventListener('click', () => onPick(item.value));
       registry.set(item.value, button);
-      menuItemButtons.push(button);
+      menuItems.push(button);
       group.append(button);
     }
 
     return group;
+  }
+
+  /** A page about the app: in a tab of its own, or over the editor in the phone app, which has none. Gone to, it would lose the picture. */
+  function buildMenuLink(text: string, href: string): HTMLAnchorElement {
+    const link = document.createElement('a');
+    link.className = 'shell-menu-item';
+    link.href = href;
+    link.setAttribute('role', 'menuitem');
+    // The empty check column keeps the words in line with the choices above.
+    const check = document.createElement('span');
+    check.className = 'shell-menu-check';
+    const label = document.createElement('span');
+    label.textContent = text;
+    link.append(check, label);
+    if (!phone) {
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.setAttribute('aria-label', `${text} (opens in a new tab)`);
+    }
+    link.addEventListener('click', (event) => {
+      settingsMenuHandle.setOpen(false);
+      settingsButton.focus();
+      if (!phone) return;
+      event.preventDefault();
+      openPageSheet(href, text);
+    });
+    link.addEventListener('keydown', (event) => {
+      if (event.key !== ' ') return;
+      event.preventDefault();
+      link.click();
+    });
+    menuItems.push(link);
+    return link;
   }
 
   function updateSettings(next: ShellSettings): void {
@@ -313,9 +356,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     themeButtons,
     (theme) => updateSettings({ ...settings, theme }),
   );
-  const menuSeparator = document.createElement('hr');
-  menuSeparator.className = 'shell-menu-separator';
-  menuSeparator.setAttribute('role', 'separator');
   const sizeGroup = buildMenuGroup(
     'shell-size-heading',
     'Interface size',
@@ -324,7 +364,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     (size) => updateSettings({ ...settings, size }),
   );
 
-  settingsMenu.append(themeGroup, menuSeparator, sizeGroup);
+  settingsMenu.append(themeGroup, menuSeparator(), sizeGroup, menuSeparator(),
+    buildMenuLink('About hubnx Photo', '/about/'), buildMenuLink('Privacy', '/privacy/'));
   settingsWrap.append(settingsButton, settingsMenu);
 
   // Download button
@@ -536,9 +577,9 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   // --- State helpers ---
   const finePointer = window.matchMedia('(pointer: fine)');
   function syncStartScreen(): void {
-    const { floating, title } = startScreen({ layout: currentLayout, finePointer: finePointer.matches });
+    const { floating, title, hint } = startScreen({ layout: currentLayout, finePointer: finePointer.matches });
     startTitle.textContent = title;
-    startHint.hidden = floating;
+    startHint.hidden = !hint;
     if (floating && openButton.parentElement !== stage) startCard.after(openButton);
     if (!floating && openButton.parentElement !== startCard) startHint.before(openButton);
   }
@@ -555,7 +596,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   type MenuHandle = { wrap: HTMLElement; button: HTMLButtonElement; isOpen(): boolean; setOpen(open: boolean, focus?: boolean): void };
   let openMenu: MenuHandle | null = null;
 
-  function wireMenu(wrap: HTMLElement, button: HTMLButtonElement, menu: HTMLElement, items: HTMLButtonElement[]): MenuHandle {
+  function wireMenu(wrap: HTMLElement, button: HTMLButtonElement, menu: HTMLElement, items: HTMLElement[]): MenuHandle {
     let opened = false;
     const setOpen = (next: boolean, moveFocus = false) => {
       if (next && openMenu && openMenu !== handle) openMenu.setOpen(false);
@@ -573,7 +614,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       if (event.key === 'Escape') { event.preventDefault(); setOpen(false); button.focus(); }
       else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        const cur = items.indexOf(document.activeElement as HTMLButtonElement);
+        const cur = items.indexOf(document.activeElement as HTMLElement);
         items[cur === -1 ? 0 : (cur + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
       }
     }, { signal });
@@ -581,7 +622,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     return handle;
   }
 
-  wireMenu(settingsWrap, settingsButton, settingsMenu, menuItemButtons);
+  const settingsMenuHandle = wireMenu(settingsWrap, settingsButton, settingsMenu, menuItems);
   const zoomMenuHandle = wireMenu(zoomWrap, zoomButton, zoomMenu, zoomItemButtons);
 
   // True while a question waits, with Open anyway as its answer. Plain messages come and go beside it.
@@ -790,7 +831,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
         // A change that waits is made: Undo takes it back in one press; lost, it would have to be set again. When there
         // is no room for it the tool closes all the same: the way out is Resize, another tool.
         if (activeCleanup.finish?.() === false) {
-          showError(`This picture is too large for this browser, so ${activeTool?.name} wasn't applied. Resize it first, then try again.`);
+          showError(`This picture is too large for this ${pictureWord('browser')}, so ${activeTool?.name} wasn't applied. Resize it first, then try again.`);
         }
         activeCleanup();
       } catch (error) {
@@ -915,7 +956,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
   const onErrorDismissClick = () => clearError();
 
-  function showOpenError(error: OpenError, file: File, accepted: Accepted = {}) {
+  function showOpenError(error: OpenError, file: File | Promise<File>, accepted: Accepted = {}) {
     if (error.code === 'heic') count('heic-note');
     if (!isQuestion(error)) return showError(error.message);
     const retry = document.createElement('button');
@@ -934,16 +975,12 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     if (file) void openPicture(file);
   };
 
-  /** The person has moved on to another file. */
-  function startOpening(): void {
-    clearError(); // the last one's message or question is over
-    activeCleanup?.finish?.(); // made now, a change that waits counts among those that would be lost
-  }
+  const finishChange = () => { activeCleanup?.finish?.(); };
 
-  async function openPicture(file: File, accepted: Accepted = {}) {
-    startOpening();
+  async function openPicture(file: File | Promise<File>, accepted: Accepted = {}) {
+    clearError(); // the last file's message or question is over
     try {
-      await openFile(file, editor, accepted);
+      await openFile(file, editor, accepted, finishChange);
     } catch (error) {
       if (!isQuestion(error)) console.error('shell.open_failed', error);
       showOpenError(error as OpenError, file, accepted);
@@ -1151,9 +1188,12 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   downloadButton.addEventListener('click', onDownloadClick);
   panelClose.addEventListener('click', onPanelCloseClick);
   if (phone === 'android') document.addEventListener('phone-back', event => {
-    if (!activeTool || anythingOverPage()) return;
+    if (anythingOverPage()) return; // the phone closes that by itself
+    const menu = openMenu;
+    if (menu) { menu.setOpen(false); menu.button.focus(); }
+    else if (activeTool) onPanelCloseClick();
+    else return;
     event.preventDefault();
-    onPanelCloseClick();
   }, { signal });
   errorDismiss.addEventListener('click', onErrorDismissClick);
   fileInput.addEventListener('change', onFileChange);
@@ -1165,7 +1205,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   document.documentElement.addEventListener('dragleave', onDragLeave);
   document.documentElement.addEventListener('drop', onDragFinish);
 
-  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, startOpening);
+  const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, clearError, finishChange);
   const stopEditor = editor.onChange(syncEditorState);
 
   const panelObserver = new MutationObserver(() => updateDownloadButton());
@@ -1192,6 +1232,13 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   syncEditorState();
 
   return {
+    openPicture(arriving) {
+      // The picture is what they want to see now, whatever stands over the editor.
+      for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[open]')) dialog.close();
+      return openPicture(arriving.catch((cause) => {
+        throw new OpenError('broken', "Photo couldn't read this picture. Open it from here instead.", { cause });
+      }));
+    },
     selectTool,
     redraw,
     pictureToScreen: (point) => mapPictureToScreen(drawn, point),

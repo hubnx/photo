@@ -112,7 +112,8 @@ const unpackBackgroundGraph = async (): Promise<Uint8Array> => {
 const couldNotStart = (message: string): boolean =>
   message.includes('no available backend found') && !/WebGPU is not supported|Failed to get GPU adapter/.test(message);
 
-const workerScope = self as unknown as DedicatedWorkerGlobalScope;
+// It speaks and listens as the Worker its page holds does.
+const workerScope = self as unknown as Worker & { name: string; location: Location };
 
 // onnxruntime-web's bundled build spawns Emscripten pthread sub-workers using import.meta.url with
 // self.name === 'em-pthread'. Skip registering our RPC listener in those sub-workers so we never

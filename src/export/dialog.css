@@ -47,3 +47,5 @@
 .download-dialog [role=alert] { color: var(--wrong); }
 .download-dialog [role]:empty { display: none; }
 .download-dialog .button-main { justify-self: end; min-height: var(--height-main); }
+.download-saved { display: flex; justify-content: end; gap: var(--space-8); }
+.download-saved .button { min-height: var(--height-main); }

@@ -2,7 +2,7 @@ import { removeBackground } from '@hubnx/picture-models';
 import { platformSizes } from '@hubnx/web-parts/platform-sizes';
 import { unzipSync } from 'fflate';
 import { afterEach, expect, it, vi } from 'vitest';
-import { archive } from './archive';
+import { archive, crops } from './archive';
 import { cutOutBox, findSubject, frame } from './frame';
 
 vi.mock('@hubnx/picture-models', () => ({ removeBackground: vi.fn() }));
@@ -108,7 +108,7 @@ it.each([[255, 'jpg'], [120, 'png']] as const)('packs the named file below the l
   vi.stubGlobal('document', {});
   vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
   const size = { ...platformSizes[0]!, maxBytes: 3 };
-  const zip = await archive({ bitmap, name: 'my.trip.png' }, [size], undefined, signal);
+  const zip = await archive(await crops({ bitmap, name: 'my.trip.png' }, [size], undefined, signal));
   expect(unzipSync(new Uint8Array(await zip.arrayBuffer()))).toEqual({
     [`my.trip-${size.id}.${extension}`]: new TextEncoder().encode('ab'),
   });

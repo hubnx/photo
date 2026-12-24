@@ -3,6 +3,7 @@ import {
   type Mask,
   type Progress,
 } from '@hubnx/picture-models';
+import { phone } from '../../core/phone';
 import type { Editor } from '../../core/types';
 import { exportPicture } from '../../export/export';
 import {
@@ -178,6 +179,8 @@ export interface BatchRunOptions {
 
 export interface BatchRunResult {
   zipBlob: Blob;
+  /** In the phone app the cut-outs that may not be saved yet, and an empty zip: it saves each one by itself. */
+  pictures: File[];
   fileNames: string[];
   /** Names of the pictures that failed and are not in the zip. */
   leftOut: string[];
@@ -209,6 +212,7 @@ export async function runBatchRemoveBackground(
 
   const total = files.length;
   const zipWriter = createZipWriter();
+  const pictures: File[] = [];
   const fileNames: string[] = [];
   const leftOut: string[] = [];
   let failure: unknown;
@@ -259,9 +263,10 @@ export async function runBatchRemoveBackground(
               return null;
             }
 
-            const bytes = new Uint8Array(await pngBlob.arrayBuffer());
+            const bytes = phone ? null : new Uint8Array(await pngBlob.arrayBuffer());
             const entryName = uniqueZipEntryName(file.name, usedNames);
-            zipWriter.add(entryName, bytes);
+            if (bytes) zipWriter.add(entryName, bytes);
+            else pictures.push(new File([pngBlob], entryName, { type: 'image/png' }));
             fileNames.push(entryName);
           } finally {
             result.cutout.close();
@@ -291,7 +296,7 @@ export async function runBatchRemoveBackground(
       throw failure;
     }
 
-    return { zipBlob: zipWriter.finish(), fileNames, leftOut };
+    return { zipBlob: zipWriter.finish(), pictures, fileNames, leftOut };
   } catch (error) {
     if (signal?.aborted) {
       return null;

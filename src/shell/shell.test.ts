@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { count } from '../core/count';
 import { createEditor } from '../core/editor';
 import type { Tool, View } from '../core/types';
@@ -1102,8 +1102,92 @@ it('says Save on Android and takes Back only for the frontmost tool panel', asyn
   expect(back()).toBe(true);
   expect(close).not.toHaveBeenCalled();
   Object.assign(document, { querySelectorAll: () => [] });
+  // An open menu is in front of the tool's panel.
+  const named = (className: string) => elements.find(el => el.className === className && el.getAttribute('aria-label') === 'Settings')!;
+  const settings = named('button button-icon');
+  const menu = named('shell-menu');
+  settings.dispatchEvent(new Event('click'));
+  expect(menu.hidden).toBe(false);
+  expect(back()).toBe(false);
+  expect([menu.hidden, close.mock.calls.length]).toEqual([true, 0]);
   expect(back()).toBe(false);
   expect(close).toHaveBeenCalledOnce();
   expect(back()).toBe(true);
+  shell.destroy();
+});
+
+it.each([undefined, 'ios'])('shows the pages about the app without leaving the editor (%s)', async (phone) => {
+  onTestFinished(() => { vi.doUnmock('./page-sheet'); vi.unstubAllGlobals(); });
+  const { createElement, elements } = setupShellDom();
+  if (phone) document.documentElement.dataset.phone = phone;
+  vi.resetModules();
+  const openPageSheet = vi.fn();
+  vi.doMock('./page-sheet', () => ({ openPageSheet }));
+  const shell = (await import('./shell')).mountShell(createElement(), { editor: createEditor(), tools: [] });
+  const links = elements.filter(el => el.className === 'shell-menu-item' && el.getAttribute('role') === 'menuitem' && 'href' in el) as unknown as HTMLAnchorElement[];
+  expect(links.map(link => [words(link), link.href])).toEqual([['About hubnx Photo', '/about/'], ['Privacy', '/privacy/']]);
+  for (const link of links) {
+    const press = new Event('click', { cancelable: true });
+    link.dispatchEvent(press);
+    expect([press.defaultPrevented, link.target]).toEqual(phone ? [true, undefined] : [false, '_blank']);
+  }
+  expect(openPageSheet.mock.calls).toEqual(phone ? [['/about/', 'About hubnx Photo'], ['/privacy/', 'Privacy']] : []);
+  shell.destroy();
+});
+
+it('asks before a picture that comes late takes a change with it that was set meanwhile', async () => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const finish = vi.fn(() => true);
+  const light: Tool = { id: 'light', name: 'Light', icon: 'square', group: 'adjust', open: () => Object.assign(() => {}, { finish }) };
+  const { editor, elements, shell } = stubClipboard([light]);
+  Object.assign(document, { querySelectorAll: () => [] });
+  vi.stubGlobal('createImageBitmap', async () => makeBitmap());
+  shell.selectTool('light');
+  let arrive!: (file: File) => void;
+  const coming = shell.openPicture(new Promise((done) => { arrive = done; }));
+  const brighter = makeBitmap();
+  finish.mockImplementationOnce(() => { editor.commit('Brightness +30', brighter); return true; });
+  arrive(new File(['GIF89a'], 'late.gif'));
+  await coming;
+  expect(editor.picture()?.bitmap).toBe(brighter);
+  expect(words(elements.find(el => el.className === 'shell-error')!)).toContain('Open anyway');
+  shell.destroy();
+});
+
+it('opens a picture another app hands over, over whatever stands there, and never loses changes without asking', async () => {
+  onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const { createElement, elements } = setupShellDom();
+  vi.stubGlobal('createImageBitmap', async () => makeBitmap());
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const dialog = { close: vi.fn() };
+  Object.assign(document, { querySelectorAll: (what: string) => (what === 'dialog[open]' ? [dialog] : []) });
+  const editor = createEditor();
+  const shell = mountShell(createElement(), { editor, tools: [] });
+  const picture = (name: string) => Promise.resolve(new File(['GIF89a'], name));
+
+  await shell.openPicture(picture('first.gif'));
+  expect(editor.picture()?.name).toBe('first.gif');
+  expect(dialog.close).toHaveBeenCalledOnce();
+
+  await shell.openPicture(Promise.reject(new Error('gone')));
+  const banner = elements.find(el => el.className === 'shell-error')!;
+  expect(words(banner)).toContain("Photo couldn't read this picture. Open it from here instead.");
+
+  // The newest one stays, however slow the one before it, and so does the word on it.
+  let arrive!: (file: File) => void;
+  const slow = shell.openPicture(new Promise((done) => { arrive = done; }));
+  let fail!: (error: Error) => void;
+  const lost = shell.openPicture(new Promise((_, failed) => { fail = failed; }));
+  await shell.openPicture(picture('newest.gif'));
+  arrive(await picture('older.gif'));
+  fail(new Error('gone'));
+  await Promise.all([slow, lost]);
+  expect(editor.picture()?.name).toBe('newest.gif');
+  expect(banner.hidden).toBe(true);
+
+  editor.commit('Edit', makeBitmap());
+  await shell.openPicture(picture('second.gif'));
+  expect(editor.picture()?.name).toBe('newest.gif');
+  expect(words(banner)).toContain('Open anyway');
   shell.destroy();
 });

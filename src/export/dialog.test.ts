@@ -66,6 +66,34 @@ it('counts nothing when the download fails, keeps the changes unsaved, and says 
   expect(dialog.open).toBe(true);
 });
 
+it('says on Android where the picture went, since the phone shows nothing, and hands it on', async () => {
+  vi.resetModules();
+  vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });
+  const shared: unknown[] = [];
+  let sent!: () => void;
+  const share = vi.fn((what: { files: File[] }) => { shared.push(...what.files); return new Promise<void>((done) => { sent = done; }); });
+  vi.doMock('@hubnx/phone', () => ({ share }));
+  const { dialog, editor, send } = openDialog((await import('./dialog')).openDownloadDialog);
+  vi.spyOn(await import('../core/save-file'), 'saveFile').mockResolvedValue(true);
+  const form = dialog.querySelector('form')!;
+  const buttons: HTMLButtonElement[] = [];
+  const focus = vi.fn(() => { expect(form.inert).toBe(false); }); // an inert one takes no focus, and says nothing
+  Object.assign(document, { createElement: () => { const element = Object.assign(fakeElement(), { focus }); buttons.push(element as unknown as HTMLButtonElement); return element; } });
+  await send();
+  expect(focus).toHaveBeenCalledOnce();
+  expect(editor.isUnsaved()).toBe(false);
+  expect([dialog.open, dialog.querySelector('form')!.querySelector('[role=status]')!.textContent]).toEqual([true, 'Saved to Downloads.']);
+  const [pass, done] = buttons as [HTMLButtonElement, HTMLButtonElement];
+  const passing = pass.onclick!({} as PointerEvent);
+  await vi.waitFor(() => expect(shared).toMatchObject([{ name: 'cat.png' }]));
+  expect(pass.disabled).toBe(true);
+  sent();
+  await passing;
+  expect(pass.disabled).toBe(false);
+  done.onclick!({} as PointerEvent);
+  expect(dialog.open).toBe(false);
+});
+
 it('says Save in the app and leaves the dialog usable without counting a cancelled save', async () => {
   vi.resetModules();
   vi.stubGlobal('document', { documentElement: { dataset: { phone: 'ios' } } });

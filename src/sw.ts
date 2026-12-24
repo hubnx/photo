@@ -2,7 +2,15 @@ import { isolation } from './isolation';
 import type { buildPrecache } from '../precache';
 
 declare const PRECACHE: ReturnType<typeof buildPrecache>;
-declare const self: ServiceWorkerGlobalScope;
+/** What it uses of a service worker's own scope. TypeScript's library for workers can't stand beside the page's. */
+interface LifeEvent { waitUntil(work: Promise<unknown>): void }
+interface AskEvent { request: Request; respondWith(answer: Promise<Response>): void }
+declare const self: {
+  location: Location;
+  clients: { claim(): Promise<void> };
+  addEventListener(kind: 'install' | 'activate', heard: (event: LifeEvent) => void): void;
+  addEventListener(kind: 'fetch', heard: (event: AskEvent) => void): void;
+};
 
 const prefix = 'hubnx-photo-';
 const cacheName = prefix + PRECACHE.version;

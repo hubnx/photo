@@ -1060,14 +1060,12 @@ describe('a batch with pictures that fail', () => {
 });
 
 describe('panel batch, Cancel and error', () => {
-  it.each([undefined, 'ios'])('saves no-background.zip for the chosen pictures and says so (%s)', async phone => {
+  it('saves no-background.zip for the chosen pictures and says so', async () => {
     const dom = setupDom();
-    if (phone) document.documentElement.dataset.phone = phone;
-    vi.resetModules();
     const browser = stubBatchBrowser();
     mockedRemoveBackground.mockImplementation(cutOut);
     const editor = createEditor();
-    const { byClass, close } = openToolPanel(dom, editor, (await import('./index')).removeBackgroundTool);
+    const { byClass, close } = openToolPanel(dom, editor);
     const status = countWrites(byClass('rb-status-copy'));
 
     chooseFiles(dom, ['a.jpg', 'b.jpg']);
@@ -1075,9 +1073,46 @@ describe('panel batch, Cancel and error', () => {
     editor.setBackdrop({ kind: 'colour', colour: '#000000' });
 
     expect(browser.clicked).toEqual(['no-background.zip']);
-    expect(byClass('rb-status-copy').textContent).toBe(`${phone ? 'Saved' : 'Downloaded'} 2 pictures in no-background.zip.`);
+    expect(byClass('rb-status-copy').textContent).toBe('Downloaded 2 pictures in no-background.zip.');
+    expect(byClass('rb-save-again').hidden).toBe(true);
     expect(status.writes).toBe(1);
     expect(count).toHaveBeenCalledExactlyOnceWith('remove-background');
+    close();
+  });
+
+  it.each(['ios', 'android'] as const)('saves each cut-out by itself in the phone app, and keeps them until they are saved (%s)', async (phone) => {
+    const dom = setupDom();
+    document.documentElement.dataset.phone = phone;
+    vi.resetModules();
+    const browser = stubBatchBrowser(['scan.psd']);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedRemoveBackground.mockImplementation(cutOut);
+    const save = vi.spyOn(await import('../../core/save-file'), 'savePictures')
+      .mockResolvedValueOnce(false) // the sheet was closed, or didn't say
+      .mockImplementationOnce(async (pictures) => { pictures.shift(); throw new Error('no room'); }) // for the second
+      .mockResolvedValueOnce(true);
+    const { byClass, close } = openToolPanel(dom, createEditor(), (await import('./index')).removeBackgroundTool);
+    const again = byClass('rb-save-again');
+    const says = () => byClass('rb-status-copy').textContent;
+
+    chooseFiles(dom, ['a.jpg', 'scan.psd', 'a.jpg']);
+    await vi.waitFor(() => expect([again.hidden, again.disabled]).toEqual([false, false]), { timeout: 10_000 });
+    expect(says()).toBe('2 of 3 pictures done. Left out scan.psd. Try it on its own to see why.');
+    expect(save.mock.calls[0]![0].map((picture) => [picture.name, picture.type])).toEqual([
+      ['a-no-background.png', 'image/png'], ['a-no-background-2.png', 'image/png'],
+    ]);
+
+    again.dispatchEvent(new Event('click'));
+    await vi.waitFor(() => expect(byClass('rb-error').hidden).toBe(false));
+    expect(byClass('rb-error-cause').textContent).toBe("1 cut-out couldn't be saved.");
+    expect([again.hidden, again.disabled]).toEqual([false, false]);
+
+    again.dispatchEvent(new Event('click'));
+    await vi.waitFor(() => expect(again.hidden).toBe(true));
+    expect(save.mock.calls[2]![0].map((picture) => picture.name)).toEqual(['a-no-background-2.png']);
+    expect(byClass('rb-error').hidden).toBe(true);
+    expect(says()).toBe(`Saved 2 of 3 pictures${phone === 'android' ? ' to Downloads' : ''}. Left out scan.psd. Try it on its own to see why.`);
+    expect(browser.clicked).toEqual([]);
     close();
   });
 

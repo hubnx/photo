@@ -6,12 +6,12 @@ import { count } from '../../core/count';
 import { createEditor } from '../../core/editor';
 import type { View } from '../../core/types';
 import { markModelDownloaded, resetRemoveBackgroundState } from '../remove-background/state';
-import { archive } from './archive';
+import { crops } from './archive';
 import { cutOutBox, draw, findSubject } from './frame';
 import { resizeForSocial } from './index';
 
 vi.mock('../../core/count', () => ({ count: vi.fn() }));
-vi.mock('./archive', () => ({ archive: vi.fn(async () => new Blob(['zip'])) }));
+vi.mock('./archive', () => ({ crops: vi.fn(async () => [new File(['png'], 'cat-square.png')]), archive: vi.fn(async () => new Blob(['zip'])) }));
 vi.mock('./frame', () => ({ findSubject: vi.fn(), draw: vi.fn(), cutOutBox: vi.fn(() => null) }));
 
 const link = fakeElement();
@@ -85,7 +85,7 @@ it('shows and downloads centered crops at once, and fetches no model unasked', a
   expect(vi.mocked(draw).mock.calls.length).toBeGreaterThan(5);
   expect(vi.mocked(draw).mock.calls.every(([, , , box]) => box === undefined)).toBe(true);
   await download();
-  expect(vi.mocked(archive).mock.calls[0]![2]).toBeUndefined();
+  expect(vi.mocked(crops).mock.calls[0]![2]).toBeUndefined();
   expect(findSubject).not.toHaveBeenCalled();
 });
 
@@ -100,14 +100,14 @@ it('finds the subject when asked, says how far the download is, and frames every
   tell({ job: 'remove-background', stage: 'running' });
   expect(status.value).toBe('Finding the subject…');
   await download(); // in the meantime, with the crops that show
-  expect([vi.mocked(archive).mock.calls[0]![2], status.value]).toEqual([undefined, 'Finding the subject…']);
+  expect([vi.mocked(crops).mock.calls[0]![2], status.value]).toEqual([undefined, 'Finding the subject…']);
   vi.mocked(draw).mockClear();
   found(subject);
   await vi.waitFor(() => expect(draw).toHaveBeenCalled());
   expect(vi.mocked(draw).mock.calls.every(([, , , box]) => box === subject)).toBe(true);
   expect(status.value).toBe('');
   await download();
-  expect(vi.mocked(archive).mock.calls[1]![2]).toBe(subject);
+  expect(vi.mocked(crops).mock.calls[1]![2]).toBe(subject);
   // From then on the model is here, so the panel looks for the subject by itself.
   expect(openPanel().keep.checked).toBe(true);
   expect(findSubject).toHaveBeenCalledTimes(2);
@@ -121,15 +121,15 @@ it('stands a cut-out whole in every size, without the model or a question about 
   expect(row.hidden).toBe(true);
   expect(vi.mocked(draw).mock.calls.every(([, , , box]) => box?.isCutOut)).toBe(true);
   await download();
-  expect(vi.mocked(archive).mock.calls[0]![2]).toEqual({ ...subject, isCutOut: true });
+  expect(vi.mocked(crops).mock.calls[0]![2]).toEqual({ ...subject, isCutOut: true });
   expect(findSubject).not.toHaveBeenCalled();
 });
 
 it('packs the crops that showed when Download all was pressed, though the subject is found meanwhile', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:zip');
-  let found!: (box: typeof subject) => void, packed!: (zip: Blob) => void;
+  let found!: (box: typeof subject) => void, made!: (files: File[]) => void;
   vi.mocked(findSubject).mockImplementation(() => new Promise((resolve) => { found = resolve; }));
-  vi.mocked(archive).mockImplementationOnce(() => new Promise((resolve) => { packed = resolve; }));
+  vi.mocked(crops).mockImplementationOnce(() => new Promise((resolve) => { made = resolve; }));
   const { status, tick, download } = openPanel();
   tick(true);
   const saving = download();
@@ -137,25 +137,44 @@ it('packs the crops that showed when Download all was pressed, though the subjec
   found(subject);
   await vi.waitFor(() => expect(draw).toHaveBeenCalled());
   expect(status.value).toBe('Preparing download…'); // the zip has the line until it is saved
-  packed(new Blob(['zip']));
+  made([]);
   await saving;
-  expect([vi.mocked(archive).mock.calls[0]![2], status.value]).toEqual([undefined, '']);
+  expect([vi.mocked(crops).mock.calls[0]![2], status.value]).toEqual([undefined, '']);
   expect(link.click).toHaveBeenCalledOnce();
+});
+
+it('keeps the word on what was saved when the subject is found after it, until another picture opens', async () => {
+  vi.resetModules();
+  vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });
+  const { status, tick, download, openAnother } = openPanel((await import('./index')).resizeForSocial);
+  vi.spyOn(await import('../../core/save-file'), 'savePictures').mockResolvedValue(true);
+  const frame = await import('./frame');
+  let found!: (box: typeof subject) => void;
+  vi.mocked(frame.findSubject).mockReturnValueOnce(new Promise((resolve) => { found = resolve; })).mockReturnValue(new Promise(() => {}));
+  tick(true);
+  await download();
+  expect(status.value).toBe('Saved 1 picture to Downloads.');
+  vi.mocked(frame.draw).mockClear();
+  found(subject);
+  await vi.waitFor(() => expect(frame.draw).toHaveBeenCalled());
+  expect(status.value).toBe('Saved 1 picture to Downloads.');
+  openAnother();
+  expect(status.value).toBe('Finding the subject…');
 });
 
 it.each(['openAnother', 'close'] as const)('saves nothing of a picture that is gone, and stops its search (%s)', async (leave) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.mocked(findSubject).mockImplementation(() => new Promise(() => {}));
-  let packed!: (zip: Blob) => void;
-  vi.mocked(archive).mockImplementationOnce(() => new Promise((resolve) => { packed = resolve; }));
+  let made!: (files: File[]) => void;
+  vi.mocked(crops).mockImplementationOnce(() => new Promise((resolve) => { made = resolve; }));
   const { button, tick, download, ...panel } = openPanel();
   tick(true);
   const saving = download();
   // Also when the next picture can't be looked at: it is cropped as any other.
   if (leave === 'openAnother') vi.mocked(cutOutBox).mockImplementationOnce(() => { throw new Error('no room'); });
   panel[leave]();
-  expect([vi.mocked(archive).mock.calls[0]![3].aborted, vi.mocked(findSubject).mock.calls[0]![1].aborted]).toEqual([true, true]);
-  packed(new Blob(['zip']));
+  expect([vi.mocked(crops).mock.calls[0]![3].aborted, vi.mocked(findSubject).mock.calls[0]![1].aborted]).toEqual([true, true]);
+  made([]);
   await saving;
   expect(link.click).not.toHaveBeenCalled();
   expect(count).not.toHaveBeenCalled();
@@ -206,12 +225,37 @@ it.each([
 it('says Save all in the app and lets a cancelled save be tried again without counting it', async () => {
   vi.resetModules();
   vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });
-  const { panel, editor, status, button, download } = openPanel((await import('./index')).resizeForSocial);
+  const { panel, editor, status, button, download, close } = openPanel((await import('./index')).resizeForSocial);
   expect(panel.innerHTML).toContain('Save all');
-  vi.spyOn(await import('../../core/save-file'), 'saveFile').mockResolvedValue(false);
-  const saved = vi.spyOn(editor, 'markSaved');
+  const save = vi.spyOn(await import('../../core/save-file'), 'savePictures').mockResolvedValueOnce(false).mockResolvedValue(true);
+  const marked = vi.spyOn(editor, 'markSaved');
   await download();
   expect([status.value, button.disabled]).toEqual(['', false]);
-  expect(saved).not.toHaveBeenCalled();
+  expect(marked).not.toHaveBeenCalled();
   expect(count).not.toHaveBeenCalled();
+  // Android saves without a word: each picture by itself, no zip.
+  await download();
+  expect(status.value).toBe('Saved 1 picture to Downloads.');
+  expect(save.mock.calls[1]![0].map((file) => file.name)).toEqual(['cat-square.png']);
+  // No room for the second of three: the first one, which is saved, isn't saved again.
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const make = vi.mocked((await import('./archive')).crops);
+  make.mockImplementationOnce(async (_picture, sizes) => sizes.slice(0, 3).map(({ id }) => new File(['png'], `cat-${id}.png`)));
+  save.mockImplementationOnce(async (files) => { files.shift(); throw new Error('no room'); });
+  await download();
+  expect(status.value).toBe('Saved 1 of 3 pictures to Downloads. Make room on this phone, then save the rest.');
+  await download();
+  const [before, after] = make.mock.calls.slice(-2).map(([, sizes]) => sizes);
+  expect(after).toEqual(before!.slice(1));
+  // The panel closed stops those still to be saved.
+  let finish!: () => void;
+  save.mockClear().mockImplementationOnce(() => new Promise((done) => { finish = () => done(false); }));
+  const saving = download();
+  await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+  const signal = save.mock.calls[0]![1]!;
+  expect(signal.aborted).toBe(false);
+  close();
+  expect(signal.aborted).toBe(true);
+  finish();
+  await saving;
 });

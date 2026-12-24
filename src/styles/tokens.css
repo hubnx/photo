@@ -102,7 +102,10 @@
   }
 }
 
+/* A theme chosen by hand holds for what the browser draws as well, and for the clock over the phone app. */
+:root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --page: #0a0a0a;
   --surface: #171717;
   --surface-2: #262626;

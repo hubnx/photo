@@ -1,8 +1,9 @@
 import './controls.css';
 import type { Pixels } from '../adjust';
+import { pictureWord } from '../core/phone';
 
 /** Says that a canvas as large as the picture didn't fit. */
-export const TOO_LARGE = 'This picture is too large for this browser to change. Resize it first, then try again.';
+export const TOO_LARGE = `This picture is too large for this ${pictureWord('browser')} to change. Resize it first, then try again.`;
 
 /** An element with its class and its words. */
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] {

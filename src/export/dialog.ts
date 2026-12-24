@@ -1,7 +1,7 @@
 import { createPopup, popupHead } from '@hubnx/web-parts/popup';
 import { count } from '../core/count';
-import { pictureWord } from '../core/phone';
-import { saveFile } from '../core/save-file';
+import { phone, pictureWord } from '../core/phone';
+import { saveFile, SAVED_WHERE } from '../core/save-file';
 import type { Editor } from '../core/types';
 import { defaultQuality, downloadName, exportPicture, formats, hasTransparency, type ExportFormat } from './export';
 import { sizePreview } from './preview';
@@ -89,6 +89,32 @@ export function openDownloadDialog(editor: Editor) {
   form.querySelector('[role=radiogroup]')!.addEventListener('change', selectFormat);
   selectFormat();
 
+  /** Android saves without a word: the dialog says where the picture went, and hands it on to another app. */
+  function showSaved(file: File) {
+    const [share, done] = ['Share', 'Done'].map(words => Object.assign(document.createElement('button'), { type: 'button', textContent: words })) as [HTMLButtonElement, HTMLButtonElement];
+    share.className = 'button button-secondary';
+    done.className = 'button button-main';
+    share.onclick = async () => {
+      error.textContent = '';
+      share.disabled = true; // a large picture takes the phone a while
+      try {
+        await (await import('@hubnx/phone')).share({ files: [file] });
+      } catch (cause) {
+        console.error('export.share_failed', cause);
+        error.textContent = 'Could not share this picture. Open it from Downloads instead.';
+      }
+      share.disabled = false;
+    };
+    done.onclick = () => dialog.close();
+    const buttons = document.createElement('div');
+    buttons.className = 'download-saved';
+    buttons.append(share, done);
+    form.replaceChildren(note, error, buttons);
+    form.inert = false; // before the words and the focus: an inert form's are neither read out nor taken
+    note.textContent = `Saved${SAVED_WHERE}.`;
+    done.focus();
+  }
+
   form.onsubmit = async event => {
     event.preventDefault();
     form.inert = true;
@@ -96,11 +122,13 @@ export function openDownloadDialog(editor: Editor) {
     try {
       const blob = await preview.download();
       if (!dialog.open) return;
-      const saved = await saveFile(blob, downloadName(name.value, format));
+      const fileName = downloadName(name.value, format);
+      const saved = await saveFile(blob, fileName);
       if (!saved || !dialog.open) return;
       editor.markSaved(bitmap);
       count('download');
-      dialog.close();
+      if (phone === 'android') showSaved(new File([blob], fileName, { type: blob.type }));
+      else dialog.close();
     } catch (cause) {
       if (!dialog.open) return;
       console.error('export.download_failed', cause);

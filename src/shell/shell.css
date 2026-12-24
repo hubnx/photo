@@ -250,7 +250,13 @@
   color: var(--ink);
   font: 400 var(--size-14) / 1.5 var(--font);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+}
+
+/* The arrow of a new tab belongs to the words before it. */
+.shell-menu-item[target]::after {
+  margin-left: calc(-1 * var(--space-8));
 }
 
 .shell-menu-item:hover {
