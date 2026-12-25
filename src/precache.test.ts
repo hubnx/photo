@@ -11,15 +11,20 @@ it('excludes WASM from install but includes its bytes in the cache version', () 
 
 it("leaves the phone app's own scripts to the phone app", () => {
   const chunk = (fileName: string, facadeModuleId: string) => ({ type: 'chunk', fileName, facadeModuleId, code: '' });
+  const asset = (fileName: string) => ({ type: 'asset', fileName, source: '' });
+  const sw = chunk('sw.js', '/photo/src/sw.ts');
   const bundle = Object.fromEntries([
-    chunk('sw.js', '/photo/src/sw.ts'),
+    sw,
     chunk('assets/main.js', '/photo/index.html'),
     chunk('assets/phone.js', '/photo/node_modules/.pnpm/a/node_modules/@hubnx/phone/phone.ts'),
     chunk('assets/in-app.js', '/photo/node_modules/.pnpm/a/node_modules/@hubnx/phone/in-app.ts'),
+    asset('assets/worker-phone-abc.js'),
+    asset('assets/worker-wasm-abc.js'),
   ].map((file) => [file.fileName, file]));
   const { handler } = offline.generateBundle as { handler(this: object, options: object, bundle: object): void };
   handler.call({}, {}, bundle);
-  const list = bundle['sw.js']!.code;
+  const list = sw.code;
   expect(list).toContain('"/assets/main.js"');
-  expect(list).not.toMatch(/phone\.js|in-app/);
+  expect(list).toContain('"/assets/worker-wasm-abc.js"');
+  expect(list).not.toMatch(/phone\.js|in-app|worker-phone/);
 });

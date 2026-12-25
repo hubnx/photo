@@ -112,21 +112,32 @@ const unpackBackgroundGraph = async (): Promise<Uint8Array> => {
 const couldNotStart = (message: string): boolean =>
   message.includes('no available backend found') && !/WebGPU is not supported|Failed to get GPU adapter/.test(message);
 
-// It speaks and listens as the Worker its page holds does.
-const workerScope = self as unknown as Worker & { name: string; location: Location };
-
-/** Does every job in the worker that calls it. A runtime with `onlyProcessor` knows no graphics card, whatever a job asks for. */
-export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = false): void {
+/**
+ * Does every job in the worker that calls it. A runtime with `onlyProcessor` knows no graphics card, whatever a job asks for;
+ * one with `opensOwnFiles` opens the app's bundled model files by path itself, without fetching them into the worker.
+ */
+export function startJobs(
+  ort: typeof Ort,
+  ortWasmUrl?: string,
+  options: boolean | { onlyProcessor?: boolean; opensOwnFiles?: boolean } = false,
+): void {
+  // It speaks and listens as the Worker its page holds does.
+  const workerScope = self as unknown as Worker & { name: string; location: Location };
   // onnxruntime-web's bundled build spawns Emscripten pthread sub-workers using import.meta.url with
   // self.name === 'em-pthread'. Skip registering our RPC listener in those sub-workers so we never
   // interfere with Emscripten's own message handler.
   if (workerScope.name?.startsWith('em-pthread')) return;
 
+  const onlyProcessor = typeof options === 'boolean' ? options : (options.onlyProcessor ?? false);
+  const opensOwnFiles = typeof options === 'boolean' ? false : (options.opensOwnFiles ?? false);
+
   ort.env.logLevel = 'error';
   ort.env.wasm.proxy = false;
-  ort.env.wasm.wasmPaths = {
-    wasm: new URL(ortWasmUrl, workerScope.location.href).href,
-  };
+  if (ortWasmUrl) {
+    ort.env.wasm.wasmPaths = {
+      wasm: new URL(ortWasmUrl, workerScope.location.href).href,
+    };
+  }
 
   const sessions = new Map<Job, LoadedSession>();
   const encodings = new Map<number, StoredEncoding>();
@@ -291,40 +302,52 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     }
 
     const spec = modelSpecFor(job);
-    const bundled = workerScope.name === BUNDLED_WORKER_NAME && canBundle(spec.files);
     const preparing = () => emitProgress(requestId, { job, stage: 'preparing' });
-    if (bundled) preparing();
-    const files = await downloadJobFiles(
-      spec.files.map(file => ({
-        url: resolveModelUrl(bundled ? bundledModelPath(job, file) : file.url),
-        expectedBytes: file.expectedBytes,
-      })),
-      {
-        signal,
-        cache: bundled ? null : undefined,
-        onProgress: bundled ? undefined : (loadedBytes, totalBytes) => {
-          emitProgress(requestId, { job, stage: 'downloading', loadedBytes, totalBytes });
+    let files: Array<Uint8Array | string>;
+    if (opensOwnFiles) {
+      if (!canBundle(spec.files)) {
+        throw new PictureModelsError('failed', `picture-models.${job}: this job's model is not bundled in the app`);
+      }
+      preparing();
+      files = spec.files.map((file) => bundledModelPath(job, file));
+    } else {
+      const bundled = workerScope.name === BUNDLED_WORKER_NAME && canBundle(spec.files);
+      if (bundled) preparing();
+      files = await downloadJobFiles(
+        spec.files.map(file => ({
+          url: resolveModelUrl(bundled ? bundledModelPath(job, file) : file.url),
+          expectedBytes: file.expectedBytes,
+        })),
+        {
+          signal,
+          cache: bundled ? null : undefined,
+          onProgress: bundled ? undefined : (loadedBytes, totalBytes) => {
+            emitProgress(requestId, { job, stage: 'downloading', loadedBytes, totalBytes });
+          },
         },
-      },
-    );
-
-    checkAborted(signal);
-    if (!bundled) preparing();
+      );
+      checkAborted(signal);
+      if (!bundled) preparing();
+    }
 
     const sessionOptions: Ort.InferenceSession.SessionOptions = {
       executionProviders: [backend],
       graphOptimizationLevel: 'all',
       logSeverityLevel: ERRORS_ONLY,
     };
+    const createSession = (model: string | Uint8Array, options: Ort.InferenceSession.SessionOptions) =>
+      typeof model === 'string' ? ort.InferenceSession.create(model, options) : ort.InferenceSession.create(model, options);
 
     if (job === 'remove-background') {
       const weights = files[0]!;
-      const session = await ort.InferenceSession.create(await unpackBackgroundGraph(), {
+      const session = await createSession(await unpackBackgroundGraph(), {
         ...sessionOptions,
         externalData: [{ path: 'weights', data: weights }],
       }).finally(() => {
-        // The runtime has its own copy by now, and this one's 98 MB are a lot on a phone: they go at once, not at some later cleaning.
-        (weights.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0);
+        if (weights instanceof Uint8Array) {
+          // The runtime has its own copy by now, and this one's 98 MB are a lot on a phone: they go at once, not at some later cleaning.
+          (weights.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0);
+        }
       });
       const inputName = session.inputNames[0];
       const outputName = session.outputNames.at(-1);
@@ -344,8 +367,8 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
       const encoderBytes = files[0]!;
       const decoderBytes = files[1]!;
       const [encoderResult, decoderResult] = await Promise.allSettled([
-        ort.InferenceSession.create(encoderBytes, sessionOptions),
-        ort.InferenceSession.create(decoderBytes, sessionOptions),
+        createSession(encoderBytes, sessionOptions),
+        createSession(decoderBytes, sessionOptions),
       ]);
       if (encoderResult.status === 'rejected' || decoderResult.status === 'rejected') {
         if (encoderResult.status === 'fulfilled') await encoderResult.value.release().catch(() => {});
@@ -366,7 +389,7 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
 
     if (job === 'remove-object') {
       const modelBytes = files[0]!;
-      const session = await ort.InferenceSession.create(modelBytes, sessionOptions);
+      const session = await createSession(modelBytes, sessionOptions);
       const loaded: RemoveObjectSession = { job: 'remove-object', backend, session };
       sessions.set(job, loaded);
       return loaded as Extract<LoadedSession, { job: J }>;
@@ -375,7 +398,7 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     const modelBytes = files[0]!;
     const externalDataBytes = files[1]!;
     const externalDataName = spec.files[1]?.externalDataName ?? 'model.data';
-    const session = await ort.InferenceSession.create(modelBytes, {
+    const session = await createSession(modelBytes, {
       ...sessionOptions,
       externalData: [{ path: externalDataName, data: externalDataBytes }],
     });
@@ -844,10 +867,11 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
       const inputPlane = UPSCALE_TILE_SIDE * UPSCALE_TILE_SIDE;
       const outputSide = UPSCALE_TILE_SIDE * UPSCALE_MODEL_FACTOR;
       const outputPlane = outputSide * outputSide;
-      const inputBuffer = new Float32Array(3 * inputPlane);
 
       for (const tile of tiles) {
         checkAborted(signal);
+        // Fresh per tile so the phone runtime can transfer the buffer to the page without detaching the next tile's.
+        const inputBuffer = new Float32Array(3 * inputPlane);
         for (let row = 0; row < UPSCALE_TILE_SIDE; row++) {
           for (let column = 0; column < UPSCALE_TILE_SIDE; column++) {
             const from = ((tile.sourceY + row) * width + tile.sourceX + column) * 4;
@@ -985,7 +1009,9 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     };
   };
 
-  const handleQueuedRequest = async (request: Exclude<WorkerRequest, { type: 'cancel' | 'close-selection' }>): Promise<void> => {
+  const handleQueuedRequest = async (
+    request: Exclude<WorkerRequest, { type: 'cancel' | 'close-selection' | 'phone-model-reply' }>,
+  ): Promise<void> => {
     const controller = activeControllers.get(request.requestId);
     if (!controller) return;
     const { signal } = controller;
@@ -1093,6 +1119,8 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
 
   workerScope.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
     const request = event.data;
+
+    if (request.type === 'phone-model-reply') return;
 
     if (request.type === 'cancel') {
       activeControllers.get(request.requestId)?.abort();

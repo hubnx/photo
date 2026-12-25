@@ -4,7 +4,16 @@
 
 import { readPreferredBackend, rememberWasmFallback, type Backend } from './backend';
 import { BUNDLED_WORKER_NAME } from './models';
-import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
+import {
+  collectTransferBuffers,
+  type OpenModel,
+  type PhoneModelCall,
+  type PhoneModelResult,
+  type PhoneModels,
+  type WorkerRequest,
+  type WorkerResponse,
+  type WorkerResultPayload,
+} from './protocol';
 import { UPSCALE_TILE_SIDE } from './tiling';
 import {
   isOutOfMemoryError,
@@ -24,12 +33,21 @@ interface PendingRequest {
   cleanupAbort?: () => void;
 }
 
+interface PhoneWorkerState {
+  closed: boolean;
+  nextModelId: number;
+  models: Map<number, OpenModel>;
+}
+
 let worker: Worker | null = null;
 let onlyProcessor = false; // which of the two workers it is
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
 const openSelections = new Set<Selection>(); // what they click on lives in the worker
 let bundled = false;
+let phoneModelsLoader: (() => Promise<PhoneModels>) | null = null;
+let phoneModelsPromise: Promise<PhoneModels> | null = null;
+let phoneWorkerState: PhoneWorkerState | null = null;
 
 /** How long the worker stays after its last job on a phone, whose system ends a page that takes too much memory. */
 const STAYS_ON_PHONE_MS = 10_000;
@@ -46,6 +64,86 @@ export function modelsAreBundled(): boolean {
   return bundled;
 }
 
+/** Call once before the first job so every job runs in worker-phone.ts through the phone's own model runtime. */
+export function useModelsOf(models: () => Promise<PhoneModels>): void {
+  phoneModelsLoader = models;
+  phoneModelsPromise = null;
+}
+
+function loadPhoneModels(): Promise<PhoneModels> {
+  if (!phoneModelsLoader) {
+    return Promise.reject(new Error('picture-models.phone-model: no phone models registered'));
+  }
+  if (!phoneModelsPromise) {
+    phoneModelsPromise = phoneModelsLoader().catch((error) => {
+      phoneModelsPromise = null;
+      throw error;
+    });
+  }
+  return phoneModelsPromise;
+}
+
+function closePhoneWorker(state: PhoneWorkerState | null): void {
+  if (!state || state.closed) return;
+  state.closed = true;
+  const open = [...state.models.values()];
+  state.models.clear();
+  for (const model of open) {
+    void model.close().catch((error) => console.warn('picture-models.phone-model-close-failed', { error }));
+  }
+}
+
+async function handlePhoneCall(
+  target: Worker,
+  state: PhoneWorkerState,
+  callId: number,
+  call: PhoneModelCall,
+): Promise<void> {
+  const reply = (result: PhoneModelResult, transfer: Transferable[] = []): void => {
+    if (state.closed) return;
+    try {
+      target.postMessage({ type: 'phone-model-reply', callId, result } satisfies WorkerRequest, transfer);
+    } catch (error) {
+      console.warn('picture-models.phone-model-reply-failed', { error });
+    }
+  };
+
+  try {
+    if (call.kind === 'open') {
+      const door = await loadPhoneModels();
+      if (state.closed) return;
+      const model = await door.open(call.files);
+      if (state.closed) {
+        void model.close().catch((error) => console.warn('picture-models.phone-model-close-failed', { error }));
+        return;
+      }
+      const modelId = state.nextModelId++;
+      state.models.set(modelId, model);
+      reply({ ok: true, kind: 'open', modelId, inputs: model.inputs, outputs: model.outputs });
+      return;
+    }
+
+    if (call.kind === 'run') {
+      const model = state.models.get(call.modelId);
+      if (!model) {
+        reply({ ok: false, message: 'picture-models.phone-model: model is closed' });
+        return;
+      }
+      const outputs = await model.run(call.inputs);
+      if (state.closed) return;
+      reply({ ok: true, kind: 'run', outputs }, collectTransferBuffers(outputs));
+      return;
+    }
+
+    const model = state.models.get(call.modelId);
+    state.models.delete(call.modelId);
+    if (model) await model.close();
+    reply({ ok: true, kind: 'close' });
+  } catch (error) {
+    reply({ ok: false, message: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 /** A touch screen stands for a device whose system ends a page that takes too much memory. */
 const isPhone = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
 
@@ -59,6 +157,8 @@ function terminateWorker(): void {
   if (!worker) return;
   worker.terminate();
   worker = null;
+  closePhoneWorker(phoneWorkerState);
+  phoneWorkerState = null;
   openSelections.clear();
   clearTimeout(leaving);
 }
@@ -101,16 +201,18 @@ function discardResult(from: Worker, payload: WorkerResultPayload): void {
  */
 function ensureWorker(backend?: Backend): Worker {
   const wantsProcessor = backend !== 'webgpu' && isPhone();
-  if (backend && wantsProcessor !== onlyProcessor && isIdle()) terminateWorker();
+  if (!phoneModelsLoader && backend && wantsProcessor !== onlyProcessor && isIdle()) terminateWorker();
   if (worker) return worker;
 
   let created: Worker;
   try {
     const name = bundled ? BUNDLED_WORKER_NAME : undefined;
-    created = wantsProcessor
-      ? new Worker(new URL('./worker-wasm.ts', import.meta.url), { type: 'module', name })
-      : new Worker(new URL('./worker-webgpu.ts', import.meta.url), { type: 'module', name });
-    onlyProcessor = wantsProcessor;
+    created = phoneModelsLoader
+      ? new Worker(new URL('./worker-phone.ts', import.meta.url), { type: 'module', name })
+      : wantsProcessor
+        ? new Worker(new URL('./worker-wasm.ts', import.meta.url), { type: 'module', name })
+        : new Worker(new URL('./worker-webgpu.ts', import.meta.url), { type: 'module', name });
+    onlyProcessor = phoneModelsLoader ? true : wantsProcessor;
   } catch (error) {
     throw new PictureModelsError(
       isOutOfMemoryError(error) ? 'out-of-memory' : 'failed',
@@ -119,8 +221,19 @@ function ensureWorker(backend?: Backend): Worker {
     );
   }
 
+  const phoneState: PhoneWorkerState | null = phoneModelsLoader
+    ? { closed: false, nextModelId: 1, models: new Map() }
+    : null;
+  phoneWorkerState = phoneState;
+
   created.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
+    if (created !== worker) return;
     const message = event.data;
+
+    if (message.type === 'phone-model') {
+      if (phoneState) void handlePhoneCall(created, phoneState, message.callId, message.call);
+      return;
+    }
 
     if (message.type === 'backend-fallback') {
       rememberWasmFallback();
@@ -157,6 +270,7 @@ function ensureWorker(backend?: Backend): Worker {
   });
 
   created.addEventListener('error', (event: ErrorEvent) => {
+    if (created !== worker) return;
     const detail = event.message || 'worker crashed unexpectedly';
     console.error('picture-models.worker-error', { detail });
     // A worker whose script didn't load says nothing; one that crashed says why.
@@ -166,6 +280,7 @@ function ensureWorker(backend?: Backend): Worker {
   });
 
   created.addEventListener('messageerror', () => {
+    if (created !== worker) return;
     console.error('picture-models.worker-message-error');
     terminateWorker();
     rejectAllPending(

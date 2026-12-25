@@ -10,8 +10,10 @@ export {
   removeObject,
   upscale,
   useBundledModels,
+  useModelsOf,
 } from './client';
 export { modelLicences } from './licences/index';
+export type { PhoneModels } from './protocol';
 export {
   PictureModelsError,
   type Job,

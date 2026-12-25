@@ -32,6 +32,7 @@ export const offline: Plugin = {
       for (const file of Object.values(bundle)) {
         // The phone app's own scripts: the site never loads them, and the app has no service worker.
         if (file.type === 'chunk' && file.facadeModuleId?.includes('/@hubnx/phone/')) continue;
+        if (/^assets\/worker-phone(?:[-.]|$)/.test(file.fileName)) continue;
         files[file.fileName] = file.type === 'chunk' ? file.code : file.source;
       }
       // Vite copies public files separately from the bundle.
