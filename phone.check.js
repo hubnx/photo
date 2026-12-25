@@ -61,6 +61,7 @@ async function types(axis) {
   const field = one(`[data-field=${axis}] input`);
   field.focus();
   await wait(3000);
+  if (document.documentElement.dataset.phone === 'android' && one('.shell').dataset.keyboard !== 'up') throw new Error('the keyboard never came');
   if (one('.shell').dataset.layout !== layout) throw new Error(`the layout turned from ${layout} to ${one('.shell').dataset.layout}`);
   const [{ top, bottom }, panel, foot] = [field, one('.shell-panel'), one('.shell-panel .tool-foot')].map((part) => part.getBoundingClientRect());
   if (top < panel.top || bottom > foot.top + 1) throw new Error(`the field stands from ${top} to ${bottom}, and ${panel.top} to ${foot.top} shows`);

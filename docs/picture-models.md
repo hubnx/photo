@@ -11,6 +11,7 @@
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). An editor that keeps pictures as files needs them, and encoding a 12-megapixel PNG on its own thread would freeze it for about a second.
 - **WebGPU first, checked; WASM otherwise.** A broken result on WebGPU, or a mask with nothing over half opaque, is run again on WASM, whose answer counts; when WASM does better, that computer stays on WASM, remembered (one older AMD card gave masks of 4 to 39 out of 255). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
 - **On a phone the background is found on the processor, and the picture is cut out after it.** ONNX Runtime's build for the graphics card takes up to 0.5 GB while a browser gets it ready, whichever of the two then does the work, and its build for the processor hardly any. So a device with a touch screen gets a worker of its own for this job, `worker-wasm.ts`; the other jobs keep `worker-webgpu.ts`, and only one of the two stands at a time. A `preload` of this job with others counts as this job. The model is sent a copy of 512 × 512, all it ever sees. Only once it is done is the whole picture copied and cut out, a few rows at a time, and for a picture over 4 megapixels the model's worker goes first.
+- **In the Android app the phone runs the models itself, not its web view**, which on a phone with 4 GB gives a page too little memory for any of them. The app calls `useModelsOf` before the first job, with the way to the phone's own ONNX Runtime (`models` of `@hubnx/phone`). Every job then runs in `worker-phone.ts`, which loads no WebAssembly: it has the page open and run the app's own model files there, and moves the numbers by transfer, uncopied. A job whose model isn't in the app fails with an error of its own. When the worker ends, every model it opened is closed, one still opening too.
 - **Licences come from the package**: `modelLicences()` returns each model's name, licence and text for the `/licenses/` page.
 - **Loud failures**: every error is a `PictureModelsError` with a `code` an app can show a message for, and an event name for the logs.
 
@@ -42,6 +43,10 @@ export function upscale(picture: ImageBitmap, scale: { factor: 2 | 4 }, options?
 
 export function preload(jobs: Job[], options?: JobOptions): Promise<void>;
 export function release(jobs?: Job[]): Promise<void>; // all jobs when left out; the worker ends when none is left
+// For a phone app, before the first job: the models are inside the app; and the phone itself runs them.
+export function useBundledModels(): void;
+export function useModelsOf(models: () => Promise<PhoneModels>): void;
+
 export function modelLicences(): readonly { model: string; licence: string; text: string; source: string }[];
 
 export class PictureModelsError extends Error {
