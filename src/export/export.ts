@@ -4,7 +4,13 @@ export const defaultQuality = 90;
 
 /** What this browser can write: Safari's engine opens a WebP, but hands back a PNG when asked for one. */
 export function writableFormats() {
-  const webp = document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp');
+  let webp = false;
+  try {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+    webp = canvas.toDataURL('image/webp').startsWith('data:image/webp');
+  } catch (error) {
+    console.warn('export.webp_unknown', error); // the other formats still save
+  }
   return Object.entries(formats).filter(([format]) => format !== 'webp' || webp);
 }
 

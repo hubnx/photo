@@ -8,7 +8,8 @@
 .download-dialog form { display: grid; gap: var(--space-16); grid-template-columns: minmax(0, 1fr); }
 .download-dialog [role=radiogroup] {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   padding: var(--space-4);
   background: var(--surface-2);
   border-radius: var(--radius);

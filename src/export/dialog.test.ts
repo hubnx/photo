@@ -58,7 +58,10 @@ it('counts a download, and the changes as saved, once the browser has the file',
 it('offers WebP only where the browser writes one: Safari hands back a PNG', () => {
   const offered = () => [...openDialog().dialog.innerHTML.matchAll(/name="format" value="(\w+)"/g)].map(([, format]) => format);
   expect(offered()).toEqual(['png', 'jpeg', 'webp', 'psd']);
-  vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,');
+  const asked = vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,');
+  expect(offered()).toEqual(['png', 'jpeg', 'psd']);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  asked.mockImplementation(() => { throw new Error('refused'); });
   expect(offered()).toEqual(['png', 'jpeg', 'psd']);
 });
 
