@@ -66,10 +66,15 @@ class FakeBitmap {
 
 class FakeOffscreenCanvas {
   constructor(
-    readonly width: number,
-    readonly height: number,
-  ) {}
-  getContext(): Record<string, unknown> {
+    public width: number,
+    public height: number,
+  ) {
+    FakeOffscreenCanvas.made.push(this);
+  }
+  static made: FakeOffscreenCanvas[] = [];
+  static asked: unknown[] = [];
+  getContext(...asked: unknown[]): Record<string, unknown> {
+    FakeOffscreenCanvas.asked.push(asked);
     return {
       drawImage: () => {},
       getImageData: (_x: number, _y: number, width: number, height: number) => new FakeImageData(width, height),
@@ -297,6 +302,31 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     // The same on both: nothing under those clicks, or an object that fills the picture, and WebGPU wasn't wrong.
     expect(await select([-5, -5], [-5, -5])).toMatchObject({ answer: { code: 'empty-mask' }, isRemembered: false });
     expect(await select([5, 5], [5, 5])).toMatchObject({ answer: { type: 'result' }, isRemembered: false });
+  });
+
+  it('makes every picture in memory: one on the graphics card goes with the worker on an Android phone', async () => {
+    createSessionMock.mockImplementation(async () => makeBgSession(new Float32Array(512 * 512).fill(0.8)));
+    const worker = await bootWorker();
+    FakeOffscreenCanvas.asked = [];
+    expect(await worker.send(removeFrom(1))).toMatchObject({ type: 'result' });
+    expect(FakeOffscreenCanvas.asked.length).toBeGreaterThan(1);
+    for (const asked of FakeOffscreenCanvas.asked) expect(asked).toEqual(['2d', { willReadFrequently: true }]);
+  });
+
+  it("lets go of a photo and its copy before it makes the cut-out: together they are more than a phone's memory", async () => {
+    createSessionMock.mockImplementation(async () => makeBgSession(new Float32Array(512 * 512).fill(0.8)));
+    const worker = await bootWorker();
+    FakeOffscreenCanvas.made = [];
+    FakeBitmap.made = [];
+    const request = removeFrom(1);
+    let held: unknown;
+    const whole = vi.spyOn(FakeOffscreenCanvas.prototype, 'transferToImageBitmap').mockImplementation(function (this: FakeOffscreenCanvas) {
+      held = [FakeBitmap.made[0]!.closed, FakeOffscreenCanvas.made.filter((canvas) => canvas !== this && canvas.width === 4).length];
+      return new FakeBitmap(this.width, this.height) as unknown as ImageBitmap;
+    });
+    onTestFinished(() => whole.mockRestore());
+    expect(await worker.send(request)).toMatchObject({ type: 'result' });
+    expect(held).toEqual([true, 0]);
   });
 
   it('leaves no bitmap open when the mask cannot be made into a PNG', async () => {

@@ -220,7 +220,9 @@ if (!workerScope.name?.startsWith('em-pthread')) {
   };
 
   const getContext2d = (canvas: OffscreenCanvas): OffscreenCanvasRenderingContext2D => {
-    const context = canvas.getContext('2d');
+    // In memory, not on the graphics card: there an Android phone lets go of a picture with the worker that made it, and the
+    // page is left with an empty one.
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     if (!context) {
       throw new PictureModelsError('out-of-memory', 'picture-models.canvas-unavailable: could not create 2D context');
     }
@@ -476,6 +478,10 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     const pictureContext = getContext2d(pictureCanvas);
     pictureContext.drawImage(picture, 0, 0);
     const cutoutData = pictureContext.getImageData(0, 0, width, height);
+    // A large photo fills a phone's memory: what is done with goes before the result is made.
+    pictureCanvas.width = 0;
+    pictureCanvas.height = 0;
+    picture.close();
     const pixels = cutoutData.data;
     for (let index = 0; index < mask.values.length; index++) {
       const sourceAlpha = pixels[index * 4 + 3] ?? 255;

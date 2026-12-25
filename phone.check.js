@@ -43,6 +43,15 @@ async function ball() {
   return new File([await canvas.convertToBlob({ type: 'image/jpeg' })], 'ball.jpg', { type: 'image/jpeg' });
 }
 
+/** How much of the picture on the screen can be seen, from 0 to 1. */
+function seen() {
+  const canvas = one('.shell-canvas');
+  const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  let there = 0;
+  for (let at = 3; at < data.length; at += 4) if (data[at] > 127) there += 1;
+  return there / (data.length / 4);
+}
+
 async function tool(title) {
   one(`.shell-tool[title="${title}"]`).click();
   await until(title, () => one('.shell-panel-title').textContent === title && shows('.shell-panel'));
@@ -58,7 +67,8 @@ async function page(path, words) {
   });
   askedNobody();
   const { width, height } = one('.page-sheet').getBoundingClientRect();
-  if (window.innerWidth < 500 && (width !== window.innerWidth || height !== window.innerHeight)) {
+  // The window's own numbers are whole, a phone's screen is not always.
+  if (window.innerWidth < 500 && (Math.abs(width - window.innerWidth) >= 1 || Math.abs(height - window.innerHeight) >= 1)) {
     throw new Error(`the page takes ${width} × ${height} of the phone's ${window.innerWidth} × ${window.innerHeight}`);
   }
 }
@@ -97,14 +107,16 @@ window.phoneSteps = {
   async cutOut() {
     await until('the cut-out', () => !shows('.rb-progress'), 50);
     if (shows('.rb-error')) throw new Error(one('.rb-error').innerText);
-    const canvas = one('.shell-canvas');
-    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
-    if (!data.some((value, at) => at % 4 === 3 && value < 10)) throw new Error('nothing of the picture is see-through');
+    if (seen() > 0.9) throw new Error('nothing of the picture is see-through');
+    if (seen() < 0.1) throw new Error('nothing of the picture is left');
     await fitted();
   },
   async sizes() {
+    // Ten seconds after its job the model's worker goes, and on an Android phone the cut-out once went with it.
+    await wait(11_000);
     await tool('Resize for every platform');
     await fitted();
+    if (seen() < 0.1) throw new Error('the cut-out is gone');
   },
   async about() {
     await page('/about/', 'hubnx Photo is a free photo editor');
