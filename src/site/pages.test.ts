@@ -83,7 +83,7 @@ it("says what TestFlight tells us on the website alone: the app's sheet leaves s
 
 it('promises WebP on the website alone, and only if the browser writes it: Safari does not', () => {
   expect(read('../../about/index.html')).toContain('<span class="site-only">, or as WebP if your browser supports it</span>');
-  for (const html of ['index.html', ...SITE_PAGES.map((page) => page.html)]) {
+  for (const html of ['index.html', '404.html', ...SITE_PAGES.map((page) => page.html)]) {
     expect(read(`../../${html}`).replace(/<(\w+) class="site-only">.*?<\/\1>/g, ''), html).not.toContain('WebP');
   }
 });
