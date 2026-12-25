@@ -588,7 +588,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
   });
 
   it('says so also when the second start was never tried, but not once WASM has started', async () => {
-    const file = [new Uint8Array([0x08, 0x08, 0x12])];
+    const file = () => [new Uint8Array([0x08, 0x08, 0x12])]; // each read has a copy of its own
     let cancel!: () => void;
     const answer = async () => {
       const worker = await bootWorker();
@@ -602,11 +602,11 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     };
 
     for (const whileReadAgain of [
-      async () => { cancel(); return file; },
+      async () => { cancel(); return file(); },
       async () => { throw new Error('Failed to fetch'); },
     ]) {
       failFirstStart();
-      downloadJobFilesMock.mockResolvedValueOnce(file).mockImplementationOnce(whileReadAgain);
+      downloadJobFilesMock.mockResolvedValueOnce(file()).mockImplementationOnce(whileReadAgain);
       expect(await answer()).toMatchObject({ code: 'no-room-for-model', isSpent: true });
       expect(triedOn()).toEqual(['webgpu']);
     }
