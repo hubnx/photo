@@ -75,6 +75,12 @@ it('names no phone system and no store on the pages the phone app carries, which
   for (const { html } of SITE_PAGES) expect(read(`../../${html}`), html).not.toMatch(/Android|iPhone|iPad|\biOS\b|Google Play|App Store/);
 });
 
+it("says what TestFlight tells us on the website alone: the app's sheet leaves such a part out", () => {
+  const about = read('../../privacy/index.html').split('\n').filter((line) => line.includes('TestFlight'));
+  expect(about).toHaveLength(1);
+  expect(about[0]).toMatch(/^\s*<p class="site-only">.*<\/p>$/);
+});
+
 describe('Vite multi-page build inputs', () => {
   it('includes index.html and all four site pages in build.rollupOptions.input', () => {
     const input = viteConfig.build?.rollupOptions?.input as Record<string, string> | undefined;

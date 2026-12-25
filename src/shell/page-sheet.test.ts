@@ -12,16 +12,17 @@ it("shows a page in the editor's own look, without its way to a second editor, a
   expect(dialog.showModal).toHaveBeenCalledOnce();
   expect(dialog.innerHTML).toContain('<iframe title="Privacy" src="/privacy/"></iframe>');
 
-  const header = { remove: vi.fn() };
+  const [header, siteOnly] = [{ remove: vi.fn() }, { remove: vi.fn() }];
   vi.stubGlobal('location', { host: 'localhost' });
   const links = ['localhost', 'www.hubnx.com', ''].map((host) => ({ host, target: '_blank' })); // '': an address to write to
   const root = { setAttribute: vi.fn(), removeAttribute: vi.fn() };
   const frame = Object.assign(dialog.querySelector('iframe')!, {
-    contentDocument: { documentElement: root, querySelector: (what: string) => (what === '.site-header' ? header : null), querySelectorAll: () => links },
+    contentDocument: { documentElement: root, querySelectorAll: (what: string) => (what === '.site-header, .site-only' ? [header, siteOnly] : links) },
   });
   frame.onload!(new Event('load'));
   expect(root.setAttribute).toHaveBeenCalledWith('data-theme', 'dark');
   expect(header.remove).toHaveBeenCalledOnce();
+  expect(siteOnly.remove).toHaveBeenCalledOnce();
   expect(links.map(({ target }) => target)).toEqual(['', '_blank', '_blank']);
 
   // Undo, a pasted picture or a dropped one would be for the editor behind it, unseen.

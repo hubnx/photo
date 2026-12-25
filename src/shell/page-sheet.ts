@@ -12,7 +12,8 @@ export function openPageSheet(path: string, title: string): void {
   frame.onload = () => {
     const page = frame.contentDocument!;
     applySettings(loadSettings(), page.documentElement);
-    page.querySelector('.site-header')?.remove(); // its link would open a second editor in here
+    // The header's link would open a second editor in here; the other parts are for the website's readers alone.
+    for (const part of page.querySelectorAll('.site-header, .site-only')) part.remove();
     // The phone has no new tab for the app's own files: one would open in the editor's place, and the picture be gone.
     for (const link of page.querySelectorAll<HTMLAnchorElement>('a[target]')) if (link.host === location.host) link.target = '';
   };
