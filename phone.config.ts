@@ -14,6 +14,8 @@ const app: PhoneApp = {
   oldest: { ios: '26.0', android: 26 },
   turns: true,
   opens: ['image'],
+  // An Android phone's web view has no room for a model, so the phone runs them itself (src/main.ts).
+  models: true,
   reasons: {
     photos: 'hubnx Photo puts the pictures you save among your photos.',
     camera: 'hubnx Photo opens the picture you take with your camera, to edit it here.',
