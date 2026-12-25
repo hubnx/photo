@@ -24,7 +24,7 @@ export type PhoneModelResult =
   | { ok: true; kind: 'open'; modelId: number; inputs: OpenModel['inputs']; outputs: string[] }
   | { ok: true; kind: 'run'; outputs: Record<string, ModelNumbers> }
   | { ok: true; kind: 'close' }
-  | { ok: false; message: string };
+  | { ok: false; name?: string; message: string };
 
 /** Unique ArrayBuffers backing a tensor map, so postMessage moves them without copying or double-transferring. */
 export function collectTransferBuffers(tensors: Record<string, ModelNumbers>): Transferable[] {

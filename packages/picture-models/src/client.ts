@@ -93,18 +93,44 @@ function closePhoneWorker(state: PhoneWorkerState | null): void {
   }
 }
 
+function phoneError(error: unknown): Extract<PhoneModelResult, { ok: false }> {
+  return error instanceof Error
+    ? { ok: false, name: error.name, message: error.message }
+    : { ok: false, name: 'Error', message: String(error) };
+}
+
 async function handlePhoneCall(
   target: Worker,
   state: PhoneWorkerState,
   callId: number,
   call: PhoneModelCall,
 ): Promise<void> {
+  const endFailedWorker = (error: unknown): void => {
+    if (target !== worker) return;
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error('picture-models.phone-model-reply-failed', { detail });
+    const code = isOutOfMemoryError(error) ? 'out-of-memory' : 'failed';
+    terminateWorker();
+    rejectAllPending(
+      new PictureModelsError(code, `picture-models.phone-model-reply-failed: ${detail}`, { cause: error }),
+    );
+  };
+
   const reply = (result: PhoneModelResult, transfer: Transferable[] = []): void => {
     if (state.closed) return;
     try {
       target.postMessage({ type: 'phone-model-reply', callId, result } satisfies WorkerRequest, transfer);
     } catch (error) {
       console.warn('picture-models.phone-model-reply-failed', { error });
+      if (!result.ok && transfer.length === 0) {
+        endFailedWorker(error);
+        return;
+      }
+      try {
+        target.postMessage({ type: 'phone-model-reply', callId, result: phoneError(error) } satisfies WorkerRequest);
+      } catch (fallbackError) {
+        endFailedWorker(fallbackError);
+      }
     }
   };
 
@@ -126,7 +152,7 @@ async function handlePhoneCall(
     if (call.kind === 'run') {
       const model = state.models.get(call.modelId);
       if (!model) {
-        reply({ ok: false, message: 'picture-models.phone-model: model is closed' });
+        reply({ ok: false, name: 'Error', message: 'picture-models.phone-model: model is closed' });
         return;
       }
       const outputs = await model.run(call.inputs);
@@ -140,7 +166,7 @@ async function handlePhoneCall(
     if (model) await model.close();
     reply({ ok: true, kind: 'close' });
   } catch (error) {
-    reply({ ok: false, message: error instanceof Error ? error.message : String(error) });
+    reply(phoneError(error));
   }
 }
 

@@ -26,6 +26,14 @@ let nextCallId = 1;
 const pendingCalls = new Map<number, PendingCall>();
 let listeningScope: unknown = null;
 
+function rebuildError({ name, message }: { name?: string; message: string }): Error {
+  if (name === 'RangeError') return new RangeError(message);
+  if (name === 'QuotaExceededError' && typeof DOMException !== 'undefined') return new DOMException(message, name);
+  const error = new Error(message);
+  if (name) error.name = name;
+  return error;
+}
+
 function callPage(call: PhoneModelCall, transfer: Transferable[] = []): Promise<Extract<PhoneModelResult, { ok: true }>> {
   const scope = self as unknown as Worker;
   if (listeningScope !== scope) {
@@ -37,7 +45,7 @@ function callPage(call: PhoneModelCall, transfer: Transferable[] = []): Promise<
       if (!entry) return;
       pendingCalls.delete(event.data.callId);
       if (event.data.result.ok) entry.resolve(event.data.result);
-      else entry.reject(new Error(event.data.result.message));
+      else entry.reject(rebuildError(event.data.result));
     });
   }
   const callId = nextCallId++;

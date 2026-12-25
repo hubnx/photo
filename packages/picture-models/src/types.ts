@@ -60,11 +60,14 @@ export class PictureModelsError extends Error {
 
 export function isOutOfMemoryError(error: unknown): boolean {
   if (error instanceof RangeError) return true;
+  if (error instanceof Error && (error.name === 'QuotaExceededError' || error.name === 'OutOfMemoryError')) {
+    return true;
+  }
   if (typeof DOMException !== 'undefined' && error instanceof DOMException && error.name === 'QuotaExceededError') {
     return true;
   }
   const message = error instanceof Error ? error.message : String(error);
-  return /\b(?:bad_alloc|out of memory|oom|(?:cannot|could not|failed to) allocate|allocation failed|memory access out of bounds)\b/i.test(
+  return /\b(?:bad_alloc|out of memory|outofmemory(?:error)?|oom|(?:cannot|could not|failed to) allocate|allocation failed|memory access out of bounds)\b/i.test(
     message,
   );
 }

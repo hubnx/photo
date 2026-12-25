@@ -867,11 +867,12 @@ export function startJobs(
       const inputPlane = UPSCALE_TILE_SIDE * UPSCALE_TILE_SIDE;
       const outputSide = UPSCALE_TILE_SIDE * UPSCALE_MODEL_FACTOR;
       const outputPlane = outputSide * outputSide;
+      // The phone runtime transfers each tile's buffer to the page, detaching it; other workers reuse one buffer.
+      const sharedInputBuffer = opensOwnFiles ? null : new Float32Array(3 * inputPlane);
 
       for (const tile of tiles) {
         checkAborted(signal);
-        // Fresh per tile so the phone runtime can transfer the buffer to the page without detaching the next tile's.
-        const inputBuffer = new Float32Array(3 * inputPlane);
+        const inputBuffer = sharedInputBuffer ?? new Float32Array(3 * inputPlane);
         for (let row = 0; row < UPSCALE_TILE_SIDE; row++) {
           for (let column = 0; column < UPSCALE_TILE_SIDE; column++) {
             const from = ((tile.sourceY + row) * width + tile.sourceX + column) * 4;

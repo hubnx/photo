@@ -476,6 +476,35 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(await (await bootWorker()).send({ ...ask, type: 'upscale', factor: 2 })).toMatchObject({ code: 'out-of-memory' });
   });
 
+  it('reuses one input buffer across upscale tiles on webgpu and wasm workers', async () => {
+    for (const build of ['webgpu', 'wasm'] as const) {
+      const seenBuffers: ArrayBufferLike[] = [];
+      const output = new Float32Array(3 * 512 * 512).fill(0.5);
+      createSessionMock.mockReset();
+      createSessionMock.mockResolvedValue({
+        inputNames: ['image'],
+        outputNames: ['upscaled'],
+        inputMetadata: [{ isTensor: true, type: 'float32' }],
+        run: vi.fn(async (feeds: Record<string, { data: Float32Array }>) => {
+          seenBuffers.push(feeds['image']!.data.buffer);
+          return { upscaled: { type: 'float32', data: output, dims: [1, 3, 512, 512], dispose: vi.fn() } };
+        }),
+        release: vi.fn().mockResolvedValue(undefined),
+      });
+      const worker = await bootWorker('picture-models-test-worker', build);
+      const response = await worker.send({
+        type: 'upscale',
+        requestId: 1,
+        backend: 'wasm',
+        picture: new FakeBitmap(140, 128) as unknown as ImageBitmap,
+        factor: 4,
+      });
+      expect(response.type).toBe('result');
+      expect(seenBuffers).toHaveLength(2);
+      expect(seenBuffers[1]).toBe(seenBuffers[0]);
+    }
+  });
+
   it("tells a job that broke from a runtime that couldn't be fetched", async () => {
     const answer = async (message: string, name = 'Error') => {
       createSessionMock.mockReset();
