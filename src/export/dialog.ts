@@ -3,7 +3,7 @@ import { count } from '../core/count';
 import { phone, pictureWord } from '../core/phone';
 import { saveFile, SAVED_WHERE } from '../core/save-file';
 import type { Editor } from '../core/types';
-import { defaultQuality, downloadName, exportPicture, formats, hasTransparency, type ExportFormat } from './export';
+import { defaultQuality, downloadName, exportPicture, hasTransparency, writableFormats, type ExportFormat } from './export';
 import { sizePreview } from './preview';
 import '@hubnx/web-parts/web-parts.css';
 import './dialog.css';
@@ -20,7 +20,7 @@ export function openDownloadDialog(editor: Editor) {
     ${popupHead(titleId, `${action} picture`)}
     <form>
       <div role="radiogroup" aria-label="Format">
-        ${Object.entries(formats).map(([value, label]) =>
+        ${writableFormats().map(([value, label]) =>
           `<label><input type="radio" name="format" value="${value}">${label}</label>`).join('')}
       </div>
       <div role="status"></div>

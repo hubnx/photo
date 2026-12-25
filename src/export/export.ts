@@ -2,6 +2,12 @@ export const formats = { png: 'PNG', jpeg: 'JPG', webp: 'WebP', psd: 'PSD' };
 export type ExportFormat = keyof typeof formats;
 export const defaultQuality = 90;
 
+/** What this browser can write: Safari's engine opens a WebP, but hands back a PNG when asked for one. */
+export function writableFormats() {
+  const webp = document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp');
+  return Object.entries(formats).filter(([format]) => format !== 'webp' || webp);
+}
+
 export type ExportOptions =
   | { format: 'psd'; name: string }
   | { format: Exclude<ExportFormat, 'psd'>; /** 0–1, for JPG and WebP */ quality?: number };

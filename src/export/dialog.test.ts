@@ -12,6 +12,7 @@ vi.mock('./export', async (importOriginal) => ({
 }));
 
 const link = fakeElement();
+const canvas = { toDataURL: (type: string) => `data:${type};base64,` };
 
 /** Opens the dialog on an edited picture, ready to be sent as PNG. */
 function openDialog(open = openDownloadDialog) {
@@ -23,7 +24,7 @@ function openDialog(open = openDownloadDialog) {
   });
   const form = dialog.querySelector('form')!;
   Object.assign(form, { elements: { namedItem: () => ({ value: 'png' }) } });
-  vi.stubGlobal('document', { body: fakeElement(), createElement: (tag: string) => tag === 'a' ? link : dialog });
+  vi.stubGlobal('document', { body: fakeElement(), createElement: (tag: string) => tag === 'a' ? link : tag === 'canvas' ? canvas : dialog });
   const editor = createEditor();
   editor.open({ bitmap: { width: 4, height: 3 } as ImageBitmap, name: 'cat.jpg' });
   editor.commit('Rotate right', { width: 3, height: 4 } as ImageBitmap);
@@ -52,6 +53,13 @@ it('counts a download, and the changes as saved, once the browser has the file',
   expect(count).toHaveBeenCalledAfter(vi.mocked(link.click));
   expect(editor.isUnsaved()).toBe(false);
   expect(dialog.open).toBe(false);
+});
+
+it('offers WebP only where the browser writes one: Safari hands back a PNG', () => {
+  const offered = () => [...openDialog().dialog.innerHTML.matchAll(/name="format" value="(\w+)"/g)].map(([, format]) => format);
+  expect(offered()).toEqual(['png', 'jpeg', 'webp', 'psd']);
+  vi.spyOn(canvas, 'toDataURL').mockReturnValue('data:image/png;base64,');
+  expect(offered()).toEqual(['png', 'jpeg', 'psd']);
 });
 
 it('counts nothing when the download fails, keeps the changes unsaved, and says so', async () => {
