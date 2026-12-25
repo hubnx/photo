@@ -49,8 +49,9 @@
 .tool-track input:focus-visible::-moz-range-thumb { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
 
 /* An upright phone's panel has little height: each slider takes one line, its track between the name and the number, and
-   Auto stands beside the panel's title, left of its close button. */
-.shell[data-layout='narrow'] .tool-slider { grid-template-columns: 5.5rem minmax(0, 1fr) auto; }
+   Auto stands beside the panel's title, left of its close button. The names' column grows with an Android phone's larger
+   letters, which a length in rem doesn't follow. */
+.shell[data-layout='narrow'] .tool-slider { grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) auto; }
 .shell[data-layout='narrow'] .tool-track { grid-area: 1 / 2; }
 .shell[data-layout='narrow'] .tool-settings { gap: var(--space-4); }
 .shell[data-layout='narrow'] .tool-auto { position: absolute; inset-block-start: var(--space-4); inset-inline-end: calc(var(--space-12) + var(--touch) + var(--space-8)); }
