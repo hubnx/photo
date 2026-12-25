@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { tools } from './tools';
 
 // Words promise only what's released: a page may name a job only once its tool is on the rail.
-// `tool` matches a rail tool's id or name, so a part may name its tool as it likes.
+// `tool` matches a rail tool's id or name, so a tool may be named either way.
 const jobs: { words: RegExp; tool: RegExp }[] = [
   { words: /remove (a |the )?background/i, tool: /background/i },
   { words: /remove (an |the )?object/i, tool: /object/i },

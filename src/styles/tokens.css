@@ -1,5 +1,5 @@
 /* hubnx Photo's design tokens: docs/ui.md §2 (Hub Nexus's shared set) and §3–4 (Photo's own).
-   Names that shared/web-parts reads: --accent, --ink, --muted, --line, --surface, --surface-2, --wrong, --radius, --shadow. */
+   Names that @hubnx/web-parts reads: --accent, --ink, --muted, --line, --surface, --surface-2, --wrong, --radius, --shadow. */
 :root {
   color-scheme: light dark;
 

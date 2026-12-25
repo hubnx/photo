@@ -1,9 +1,9 @@
-# Outputs kept for later or for an audit.
+# Outputs of one's own.
 /local/
 node_modules/
 dist/
 .DS_Store
-# Maintainers' local notes, kept out of the public tree (as in hubnx/video).
+# Notes and settings for one's own tools.
 /CLAUDE.md
 /docs/claude/
 /.claude/

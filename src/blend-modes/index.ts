@@ -46,7 +46,7 @@ function byLuminance(preferSource: (sourceLum: number, backdropLum: number) => b
   };
 }
 
-// Dispatch map for all non-dissolve modes so g14-blend-modes-2 can register 15 more modes without touching blend().
+// Every mode but dissolve, by name, so that a new one is added here without touching blend().
 const BLEND_MODES: Record<Exclude<BlendMode, 'dissolve'>, RgbBlend> = {
   normal: perChannel((_, cs) => cs),
   darken: perChannel((cb, cs) => Math.min(cb, cs)),

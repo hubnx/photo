@@ -1,5 +1,5 @@
 // The picture-models package: one function per job, run in a module Web Worker, WebGPU first and checked, WASM otherwise.
-// The interface is agreed with hubnx Design (docs/picture-models.md) and changes only when both apps agree.
+// The interface: docs/picture-models.md.
 
 export {
   modelsAreBundled,

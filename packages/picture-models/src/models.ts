@@ -13,7 +13,7 @@ export interface ModelFile {
   readonly url: string;
   /**
    * Exact byte length, enforced on download and used when Content-Length is absent. Hugging Face's
-   * sizes were read from its API at each pinned revision (2026-12-20); the upscaler's are the files
+   * sizes were read from its API at each pinned revision; the upscaler's are the files
    * from Qualcomm's v0.67.0 zip that Photo hosts.
    */
   readonly expectedBytes?: number;
@@ -146,7 +146,7 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
       {
         role: 'external-data',
         // The name model.onnx itself gives its weights' file (its tensors' `location`), whatever URL serves them:
-        // onnxruntime finds the bytes by this name, and 'model.data' failed to load (found 12-21 by reading the file).
+        // onnxruntime finds the bytes by this name, and 'model.data' fails to load.
         externalDataName: 'real_esrgan_general_x4v3.data',
         url: `${UPSCALE_MODEL_BASE_PATH}/model.data`,
         expectedBytes: 4_836_096,

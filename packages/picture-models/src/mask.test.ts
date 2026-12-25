@@ -25,7 +25,7 @@ describe('outputToOpacityMask', () => {
     expect(opacity[2]).toBe(255);
   });
 
-  it('maps Gate 0 AMD WebGPU all-negative logits (-4.2 to -1.7) strictly below 128', () => {
+  it('maps the all-negative logits an older AMD card gave on WebGPU (-4.2 to -1.7) strictly below 128', () => {
     const opacity = outputToOpacityMask([-4.2, -3.0, -1.7]);
     expect(isBlankMask(opacity, 127)).toBe(true);
     expect(isBlankMask(opacity, 0)).toBe(false);

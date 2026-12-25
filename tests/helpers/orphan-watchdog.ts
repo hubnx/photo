@@ -2,15 +2,14 @@ import {Worker} from 'node:worker_threads';
 
 /**
  * Ends a test worker whose vitest has died. Vitest runs test files in child processes; when its main process is
- * killed or crashes, a child busy in a test never notices, and on 2026-12-20 twelve such orphans held a build Mac at
- * full CPU for 38 minutes, stopping every other build.
+ * killed or crashes, a child busy in a test never notices, and goes on using a whole core for as long as it runs.
  *
  * A busy main thread can't run a timer, and the worker ignores SIGTERM, so the watch runs in a thread of its own:
  * every 3 seconds it compares the process's parent with the one it started under, and once vitest is gone it kills
  * its own process. One watch per process (the marker is in the environment, which every test file in the process
  * shares); unref'd, so it never keeps a finished worker alive.
  *
- * Copied from Hub Nexus's shared parts (2026-12-20); listed FIRST in `setupFiles` (vite.config.ts).
+ * Listed first in `setupFiles` (vitest.config.ts).
  */
 const Mark = 'HUBNX_ORPHAN_WATCHDOG';
 

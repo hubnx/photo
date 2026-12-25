@@ -1,6 +1,6 @@
 # How hubnx Photo is built: read before your first change
 
-hubnx Photo is a free photo editor in the browser. Each common job takes one step (remove the background, remove an object, select, upscale, resize for every platform), on models that run on the person's own computer, with no account and nothing uploaded. Release 1 is the jobs; release 2 adds the editor behind them (layers, masks, adjustments).
+hubnx Photo is a free photo editor in the browser. Each common job is one tool: remove the background, upscale, resize for every platform, light, crop, resize. The models run on the person's own computer, with no account and nothing uploaded.
 
 - **Read first**: `docs/ui.md` §1, §2 and the sections for what you change; `docs/picture-models.md` if it runs a model. Read only the sections you need (`grep -n '^#' docs/*.md`).
 - **The contract** is `src/core/types.ts`: a tool gets its settings panel and the `Editor`, reads `editor.picture()`, and puts its result back with `editor.commit('<step name>', bitmap)`, which undoes. A step's name carries its value ("Brightness +20", "Rotate right"). The shell asks before committed changes that aren't downloaded are lost, so a tool needs no question of its own. A tool that shows a change before it is made gives `finish` with its closing function: the shell calls it before a download, a copy, another picture and leaving the tool, so none of them drops what shows.

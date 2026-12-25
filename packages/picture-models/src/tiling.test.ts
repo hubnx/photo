@@ -78,7 +78,7 @@ describe('upscale tiling', () => {
     });
   });
 
-  it('produces 16 overlapping tiles for Gate 0’s 360×450 picture with exact coverage', () => {
+  it('produces 16 overlapping tiles for a 360×450 picture with exact coverage', () => {
     expect(tileOrigins(360)).toHaveLength(4);
     expect(tileOrigins(450)).toHaveLength(4);
     expect(computeTiles(360, 450)).toHaveLength(16);

@@ -1,4 +1,4 @@
-// Public types and error class for @hubnx/picture-models (agreed with hubnx Design, docs/picture-models.md).
+// Public types and error class for @hubnx/picture-models (docs/picture-models.md).
 
 /** One byte per pixel at the picture's own size; 255 = the part the job is about. */
 export type Mask = {
