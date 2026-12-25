@@ -30,4 +30,4 @@ With Node 24 and [pnpm](https://pnpm.io):
 | Run it | `pnpm dev` |
 | Check it | `pnpm compile`, `pnpm lint`, `pnpm test`, `pnpm build` |
 
-A few rules the checks hold you to: colors and sizes come from `src/styles/tokens.css`, every control works from the keyboard and has a name a screen reader reads, and no picture leaves the browser. What we count is a name from the code, such as a finished job's, and never anything about the person ([src/core/count.ts](src/core/count.ts)).
+A few rules: colors and sizes come from `src/styles/tokens.css`, every control works from the keyboard and has a name a screen reader reads, and no picture leaves the browser. What we count is a name from the code, such as a finished job's, and never anything about the person ([src/core/count.ts](src/core/count.ts)).

@@ -5,7 +5,7 @@ How the editor looks and behaves, and why. Many of the rules answer what people 
 ## 1. In one minute
 
 - **The picture is the only colourful thing on screen.** Pure grey around it, one blue for the next step and for what's on.
-- **Tools at the left, the tool's settings beside them, the picture in the middle, what it's made of at the right.** There is no right column yet; when it comes, nothing else moves.
+- **Tools at the left, the tool's settings beside them, then the picture.**
 - **A control never moves once shipped.** It is what people complain of most in other editors.
 - **Each job is named by its result** ("Remove background"), with no sparkle and no "AI" label.
 - **Every change shows at once, has a name in the history, and undoes.** The opened file is never changed.
@@ -43,7 +43,7 @@ Where Photo uses each size:
 | 16 | A panel's title; every field on a phone |
 | 20, 24 | A dialog's title; a job page's heading |
 
-**Interface size**: sizes are set in `rem`, so the whole interface follows the browser's own letter size. Small interface text is a common complaint about editors, most of all on a sharp screen.
+**Interface size**: Settings offers Standard, Large (115%) and Largest (130%). Sizes are set in `rem`, so the whole interface follows. Small interface text is a common complaint about editors, most of all on a sharp screen.
 
 ## 3. Colour: Photo's own
 
@@ -59,7 +59,7 @@ Where Photo uses each size:
 **Why this blue.** Its hue stays clear of danger's red, success's green and warning's brown, which orange, green and violet do less well, and many editors use blue for "active", so people read it already. Photo is itself through its greys, type and layout. The app's icon takes the same blue (white on it 5.51).
 
 - **The accent means two things only**: the next step (one main button) and "this is on".
-- **One main button at a time**. While a tool waits for a press, its button is the main one ("Remove object"). Otherwise it is **Download**, top right. The other turns secondary in its place; neither moves.
+- **One main button at a time**. While a tool waits for a press, its button is the main one ("Remove background"). Otherwise it is **Download**, top right. The other turns secondary in its place; neither moves.
 - **No special colour for AI.**
 - **Marks over the picture**: white 1 px with a near-black 1 px outside it, so a crop frame, a selection or a handle shows on any photo. A mask shows as red at 50%.
 - **Transparency**: 8 px checks, `#ffffff` and `#e5e5e5`, in both themes; a button switches to a black, white or chosen colour, since a white cut-out vanishes on white.
@@ -72,7 +72,7 @@ Where Photo uses each size:
 | Corners | 6 controls · 10 panels that float, cards, dialogs · pill for chips and switches |
 | Heights | 32 number boxes, chips, panel icons · 40 buttons and fields · 48 the main button at a panel's foot · 44 at least for anything a finger presses |
 | Tool rail | 80 wide: room for "background" at 12 px |
-| Settings panel, right column | 280 each |
+| Settings panel | 280 |
 | Dialog | 560 at most |
 | Top bar | 56 |
 
@@ -98,8 +98,8 @@ Panels are flat, opaque and split by the shared *Line*: no cards in cards, and n
 
 | Screen | Arrangement |
 |---|---|
-| **1280 and wider** | Top bar · rail 80 · settings 280 · picture · right column 280, when there is one. On very wide screens the picture takes the extra room; panels don't stretch |
-| **900 to 1279** (laptop, sideways tablet) | The same, with the right column folded to buttons that open it over the picture's edge |
+| **1280 and wider** | Top bar · rail 80 · settings 280 · picture. On very wide screens the picture takes the extra room; panels don't stretch |
+| **900 to 1279** (laptop, sideways tablet) | The same |
 | **Under 900** (phone, upright tablet) | Top bar, picture, then the open tool's settings **under** the picture, then the tools as one row at the bottom, icon and word, sliding sideways in editing order and fading at the edge while there is more |
 | **Sideways phone** (under 500 high) | The tools row and the settings move beside the picture. A tool's title scrolls with its settings; its foot stays in view |
 
@@ -125,17 +125,17 @@ Panels are flat, opaque and split by the shared *Line*: no cards in cards, and n
 | **Nothing in a panel** | One line and one next step | An empty box explains nothing |
 | **Opening** | The picture first, the tools ready; a job's model loads only when that job opens | The picture is what the person came for |
 | **Changes not downloaded** | Closing or reloading the tab brings the browser's own question. Another picture opened, dropped or pasted over them is asked about first, in the banner: "Your changes to this picture aren't downloaded yet. Opening another one loses them." with **Open anyway** on a line of its own. A question stands in ink, not in the red of an error. Nothing is asked about a picture as it was opened, or as it was downloaded or copied | The app keeps no copy, so what isn't downloaded is gone. Safari on iPhone and iPad never asks on leaving |
-| **First use of a job with a model** | Before it starts: "Downloads once (98.5 MB), then works offline." Then a bar with real megabytes, and Cancel | The size is known before the download |
+| **First use of a job with a model** | Before it starts: "Downloads once (98 MB), then works offline." Then a bar with real megabytes, and Cancel | The size is known before the download |
 | **Working** | Under 0.3 s nothing. Then the job's button becomes its progress with **Cancel** beside it, and the picture stays in view | A long job is never silent |
 | **Done** | The result in place, a step in the history, Download as the main button | The next step is visible |
 | **Error** | In the panel where it happened, in words: the cause, then the fix, with a button when there is one. The picture and earlier edits stay | An error says what to do next |
 
-Words to start from: "Photo can't open this kind of file. Try PNG, JPG, WebP, AVIF, GIF, BMP or PSD." · "Removing a background needs one download first (98.5 MB). Connect to the internet and try again." · "This picture is too large for this browser's memory. Make it smaller, then try again." with **Resize** · where the model itself finds no room, so that no smaller picture helps: "This browser has too little memory left to remove the background. Close other tabs and try again, or use a device with more memory." · at the start of a page whose tab was stopped in the middle of a job, as phones do: "The editor was stopped while it worked, most likely because this browser's memory was full. Open your picture again. If that happens twice, try a smaller picture or a device with more memory." (`src/shell/stopped.ts`)
+Words to start from: "Photo can't open this kind of file. Try PNG, JPG, WebP, AVIF, GIF, BMP or PSD." · "Removing a background needs one download first (98 MB). Connect to the internet and try again." · "This picture is too large for this browser's memory. Make it smaller, then try again." with **Resize** · where the model itself finds no room, so that no smaller picture helps: "This browser has too little memory left to remove the background. Close other tabs and try again, or use a device with more memory." · at the start of a page whose tab was stopped in the middle of a job, as phones do: "The editor was stopped while it worked, most likely because this browser's memory was full. Open your picture again. If that happens twice, try a smaller picture or a device with more memory." (`src/shell/stopped.ts`)
 
 ## 9. First use
 
 - **No tour and no welcome pop-up.** The start card is the first screen.
-- **Each settings panel opens with one sentence** on what to do ("Brush over what you want gone."), which goes after the first use.
+- **Each settings panel opens with one sentence** on what to do, which goes after the first use.
 - **Permissions are asked at the moment they're needed**, never at the start.
 - **No account, ad or price in the way.**
 
@@ -143,5 +143,5 @@ Words to start from: "Photo can't open this kind of file. Try PNG, JPG, WebP, AV
 
 - Every colour, size, corner, height and space in the styles is a token, and a test refuses anything else.
 - A new control takes a kind from section 5; a new kind gets a row here first.
-- Every screen is clear at every size, light and dark: nothing cut off, nothing covered, no sideways scroll.
+- Every screen is clear at every size, light and dark, at all three interface sizes: nothing cut off, nothing covered, no sideways scroll.
 - Beside a paid editor, screen for screen, it looks the same tier or better.

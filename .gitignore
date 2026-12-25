@@ -2,6 +2,8 @@
 /local/
 node_modules/
 dist/
+# The upscaler's model files, fetched as README.md says.
+/public/models/
 .DS_Store
 # Notes and settings for one's own tools.
 /CLAUDE.md

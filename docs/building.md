@@ -14,8 +14,8 @@ hubnx Photo is a free photo editor in the browser. Each common job is one tool: 
 - **Tests**: a unit test (`*.test.ts` beside the module) wherever a bug would be silent: sizes, names, maths, history steps. Code that needs a real canvas or GPU keeps its logic in plain functions that a test can reach.
 - **A test of a stylesheet reads it from disk**, `readFileSync(new URL('./x.css', import.meta.url), 'utf8')`: under vitest a `?raw` import of a CSS file is an empty string, so every check on it passes.
 - **`vitest.config.ts`'s `test.setupFiles` keeps `tests/helpers/orphan-watchdog.ts` first**: a test worker whose vitest died ends itself instead of holding the computer at full load.
-- **`vi.waitFor` on anything slower than a tick passes `{ timeout: 10_000 }`**: its 1 s default fails when tests run at background priority on a busy computer (each test itself has 20 s).
-- **`vitest.config.ts`'s test block keeps `testTimeout` and `hookTimeout` at 20 s**: tests and their before and after steps run at background priority on a busy computer.
+- **`vi.waitFor` on anything slower than a tick passes `{ timeout: 10_000 }`**: its 1 s default fails on a busy computer (each test itself has 20 s).
+- **`vitest.config.ts`'s test block keeps `testTimeout` and `hookTimeout` at 20 s**: tests and their before and after steps are slow on a busy computer.
 - **`vitest.config.ts`'s test block keeps `maxWorkers: 6`**: one worker per core starves them all when the computer is busy, and tests then fail at random.
 - **Run before you commit**: `pnpm compile`, `pnpm lint`, `pnpm test`. All must pass. Never weaken or delete a test to pass.
 - **A commit's first line** starts with the tool or folder it changes (`upscale: …`); the message says what changed and why.

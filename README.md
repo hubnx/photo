@@ -16,7 +16,7 @@ Open [photo.hubnx.com](https://photo.hubnx.com/), drop a photo in, and pick the 
 ## What it does
 
 - **Removes the background** from one photo, or from many at once. Check the edges on white, black or a color you pick.
-- **Upscales** a small picture to 2 or 4 times its size.
+- **Upscales** a small picture, from 128 pixels a side, to 2 or 4 times its size.
 - **Resizes for every platform**: one photo in the size each social network asks for, all in one download, kept on its subject if you like.
 - **Fixes the light, crops and resizes**: press Auto or use the sliders; crop freely or to a set ratio, straighten, turn and mirror; resize to exact pixels.
 - **Saves** as PNG, JPG or PSD, and as WebP where the browser can write it (Safari can't), without the location or camera details the photo held.
@@ -32,7 +32,7 @@ We want hubnx Photo to be the best free photo editor for a quick job, and we wor
 ## For developers
 
 - **TypeScript and the browser's own parts, no framework.** Each tool is one folder in [src/tools/](src/tools/); the contract they share is [src/core/types.ts](src/core/types.ts).
-- **The AI runs in the page**: BiRefNet lite finds the subject and Real-ESRGAN upscales, through ONNX Runtime Web in a worker. It uses the graphics card, notices when a card gives a wrong answer, and goes on with the processor. [packages/picture-models/](packages/picture-models/) is that part alone.
+- **The AI runs in the page**: BiRefNet lite finds the subject and Real-ESRGAN upscales, through ONNX Runtime Web in a worker. It uses the graphics card, checks what comes back, and goes on with the processor when that looks wrong. [packages/picture-models/](packages/picture-models/) is that part alone.
 - **Nothing is uploaded.** The live site's content policy, which your browser shows among the page's response headers, lets the page connect only to its own server and to Hugging Face, where a model comes from. We count jobs, not people: [src/core/count.ts](src/core/count.ts) is all of it.
 
 ## Build it yourself
@@ -50,7 +50,7 @@ Then open http://localhost:4180.
 
 ```sh
 at=models/real-esrgan-general-x4v3-v0.67.0
-curl -fL --create-dirs -o public/$at/model.onnx https://photo.hubnx.com/$at/model.onnx -o public/$at/model.data https://photo.hubnx.com/$at/model.data
+curl -fL --fail-early --create-dirs -o public/$at/model.onnx https://photo.hubnx.com/$at/model.onnx -o public/$at/model.data https://photo.hubnx.com/$at/model.data
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) says how the code is laid out.

@@ -59,7 +59,7 @@ export class PictureModelsError extends Error {
 | Remove the background | BiRefNet lite at 512 (MIT) | 98.5 MB | 5–9 s with threads |
 | Select | SlimSAM-77 quantized (Apache-2.0) | 13.8 MB | encode 22 s once, then 0.35–0.5 s a click |
 | Remove an object | MI-GAN pipeline v2 (MIT) | 28 MB | 3.6–4.3 s |
-| Upscale | Real-ESRGAN general-x4v3 (BSD-3-Clause), served by us | 4.8 MB | 58 s for 16 tiles, on one thread of a busy computer |
+| Upscale | Real-ESRGAN general-x4v3 (BSD-3-Clause), served by us | 5 MB | 58 s for 16 tiles, on one thread of a busy computer |
 
 ### The background model runs by steps of our own
 
