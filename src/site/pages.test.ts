@@ -81,6 +81,13 @@ it("says what TestFlight tells us on the website alone: the app's sheet leaves s
   expect(about[0]).toMatch(/^\s*<p class="site-only">.*<\/p>$/);
 });
 
+it('promises WebP on the website alone, and only if the browser writes it: Safari does not', () => {
+  expect(read('../../about/index.html')).toContain('<span class="site-only">, or as WebP if your browser supports it</span>');
+  for (const html of ['index.html', ...SITE_PAGES.map((page) => page.html)]) {
+    expect(read(`../../${html}`).replace(/<(\w+) class="site-only">.*?<\/\1>/g, ''), html).not.toContain('WebP');
+  }
+});
+
 it('leads from an address without a page back to the editor, and stays out of searches', () => {
   const html = read('../../404.html');
   expect(html).toContain('<a href="/">Open the photo editor</a>');
