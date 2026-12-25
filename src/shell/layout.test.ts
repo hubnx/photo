@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickLayout, startScreen } from './layout';
+import { keyboardTook, pickLayout, startScreen } from './layout';
 
 describe('start screen', () => {
   it('floats Open on a phone, a large one on its side too, and says Drop only where there is a fine pointer', () => {
@@ -38,4 +38,13 @@ describe('responsive layout selection', () => {
     expect(pickLayout(920, 420)).toBe('sideways-phone');
     expect(pickLayout(1400, 499)).toBe('sideways-phone');
   });
+});
+
+it('knows what a keyboard took from the window, and that turning the phone takes nothing', () => {
+  const upright = { width: 360, height: 568 };
+  const typing = { width: 360, height: 305 }; // measured in the app on a small Android phone, 12-25
+  expect(keyboardTook(upright, typing, true)).toBe(263);
+  expect(keyboardTook(upright, typing, false)).toBe(0);
+  expect(keyboardTook(typing, upright, true)).toBe(0);
+  expect(keyboardTook(upright, { width: 568, height: 360 }, true)).toBe(0);
 });

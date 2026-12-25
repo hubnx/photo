@@ -76,6 +76,13 @@ describe('shell.css design token hygiene', () => {
     expect(cleanShell).toMatch(/:where\(\.shell-overlay > \*\)\s*\{\s*pointer-events:\s*auto;/);
   });
 
+  it('gives the tools row to the settings and the picture over an upright phone\'s keyboard, and leaves a tablet its row', () => {
+    const low = cleanShell.slice(cleanShell.indexOf('@media (max-height: 37.5rem)'));
+    expect(low).toMatch(/^@media \(max-height: 37\.5rem\) \{\s*\.shell\[data-layout='narrow'\]\[data-keyboard\]:has\(input:focus\) \.shell-rail \{\s*display: none/);
+    expect(cleanShell.match(/\[data-keyboard\]/g)).toHaveLength(3); // all in there
+    expect(low.slice(0, low.indexOf('\n}')).match(/\[data-keyboard\]/g)).toHaveLength(3);
+  });
+
   it('hides the zoom control only on phones: narrow under 600 px, and sideways', () => {
     const phone = cleanShell.match(/@media \(max-width: 37\.4375rem\)\s*\{([^{}]*)\{([^{}]*)\}/);
     expect(phone?.[1]?.trim()).toBe(".shell[data-layout='narrow'] .shell-zoom");

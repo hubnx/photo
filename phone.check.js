@@ -52,6 +52,20 @@ function seen() {
   return there / (data.length / 4);
 }
 
+/**
+ * A number field pressed, as a finger would: on Android its keyboard opens, and the page ends where that begins, as low as on a
+ * phone held sideways. The layout stays, and the whole field shows. An iPhone's page is lifted over the keyboard instead.
+ */
+async function types(axis) {
+  const { layout } = one('.shell').dataset;
+  const field = one(`[data-field=${axis}] input`);
+  field.focus();
+  await wait(3000);
+  if (one('.shell').dataset.layout !== layout) throw new Error(`the layout turned from ${layout} to ${one('.shell').dataset.layout}`);
+  const [{ top, bottom }, panel, foot] = [field, one('.shell-panel'), one('.shell-panel .tool-foot')].map((part) => part.getBoundingClientRect());
+  if (top < panel.top || bottom > foot.top + 1) throw new Error(`the field stands from ${top} to ${bottom}, and ${panel.top} to ${foot.top} shows`);
+}
+
 async function tool(title) {
   one(`.shell-tool[title="${title}"]`).click();
   await until(title, () => one('.shell-panel-title').textContent === title && shows('.shell-panel'));
@@ -93,6 +107,21 @@ window.phoneSteps = {
   async cropping() {
     await tool('Crop');
     await wait(500);
+  },
+  async typing() {
+    await tool('Resize');
+    await types('width');
+  },
+  async typingLargest() {
+    document.documentElement.dataset.size = 'largest';
+    await types('height');
+  },
+  async typed() {
+    document.activeElement.blur();
+    delete document.documentElement.dataset.size;
+    await wait(2000);
+    if (!shows('.shell-rail')) throw new Error('the tools are gone');
+    await fitted();
   },
   // A simulator has no graphics card for the model, so this takes it a minute or two: three steps, each at most 60 s.
   async cuttingOut() {

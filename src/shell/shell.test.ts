@@ -150,6 +150,7 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
       querySelectorAll: () => [],
       getContext: () => null,
       focus() {},
+      after() {},
       childrenList: [] as unknown[],
       append(...items: unknown[]) { this.childrenList.push(...items); },
       replaceChildren(...items: unknown[]) { this.childrenList = [...items]; },
@@ -1227,5 +1228,34 @@ it('opens a picture another app hands over, over whatever stands there, and neve
   await shell.openPicture(picture('second.gif'));
   expect(editor.picture()?.name).toBe('newest.gif');
   expect(words(banner)).toContain('Open anyway');
+  shell.destroy();
+});
+
+it('keeps an upright phone\'s layout while its keyboard takes half the window, and turns with the phone', ({ onTestFinished }) => {
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const { elements, createElement, win } = setupShellDom();
+  const matchMedia = (query: string) => Object.assign(new EventTarget(), { matches: query === '(pointer: coarse)' });
+  Object.assign(win, { innerWidth: 360, innerHeight: 568, matchMedia });
+  const shell = mountShell(createElement('div'), { editor: createEditor(), tools: [] });
+  const { dataset } = elements.find((el) => el.className === 'shell')!;
+  const scrollIntoView = vi.fn();
+  const after = (innerWidth: number, innerHeight: number, tagName = 'INPUT', inFront = true) => {
+    Object.assign(win, { innerWidth, innerHeight });
+    Object.assign(document, { activeElement: { tagName, type: 'number', scrollIntoView }, hasFocus: () => inFront });
+    win.dispatchEvent(new Event('resize'));
+    return [dataset.layout, dataset.keyboard];
+  };
+  expect(dataset.layout).toBe('narrow');
+  expect(after(360, 305)).toEqual(['narrow', 'up']);
+  expect(scrollIntoView).toHaveBeenCalledOnce(); // the lower panel would cut the field off
+  expect(after(360, 280)).toEqual(['narrow', 'up']); // its row of suggested words came too
+  expect(after(360, 568)).toEqual(['narrow', undefined]); // closed by the phone's own back: the field keeps the focus
+  // One that opens and closes in steps, its field left before the last ones.
+  expect([after(360, 468), after(360, 400), after(360, 305)]).toEqual([['narrow', undefined], ['narrow', 'up'], ['narrow', 'up']]);
+  expect([after(360, 400, 'BODY'), after(360, 568, 'BODY')]).toEqual([['narrow', 'up'], ['narrow', undefined]]);
+  // The phone turned with its keyboard open.
+  expect([after(360, 305), after(568, 150), after(568, 360)]).toEqual([['narrow', 'up'], ['sideways-phone', undefined], ['sideways-phone', undefined]]);
+  // A screen shared with another app: another window has the focus, whatever field had it here.
+  expect([after(360, 568), after(360, 305, 'INPUT', false)]).toEqual([['narrow', undefined], ['sideways-phone', undefined]]);
   shell.destroy();
 });

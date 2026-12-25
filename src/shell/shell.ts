@@ -9,7 +9,7 @@ import { attachDropAndPaste, isQuestion, openFile, OpenError, type Accepted } fr
 import { groupTools, redoHint, undoHint } from './hints';
 import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
-import { pickLayout, startScreen, type ShellLayout } from './layout';
+import { keyboardTook, LAYOUT_BREAKPOINTS, pickLayout, startScreen, type ShellLayout } from './layout';
 import { openPageSheet } from './page-sheet';
 import { noteWork, wasStoppedAtWork } from './stopped';
 import {
@@ -104,7 +104,9 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   const viewAbort = new AbortController();
   const { signal } = viewAbort;
-  let currentLayout: ShellLayout = pickLayout(window.innerWidth, window.innerHeight);
+  const windowSize = () => ({ width: window.innerWidth, height: window.innerHeight });
+  let laidOut = windowSize(); // the window as it is without a keyboard
+  let currentLayout: ShellLayout = pickLayout(laidOut.width, laidOut.height);
   let activeTool: Tool | null = null;
   let activeCleanup: CloseTool | null = null;
   let isExporting = false;
@@ -1159,9 +1161,21 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
 
   const onWindowResize = () => {
-    const nextLayout = pickLayout(window.innerWidth, window.innerHeight);
-    if (nextLayout !== currentLayout) {
-      currentLayout = nextLayout;
+    const now = windowSize();
+    const field = isEditableTarget(document.activeElement) ? document.activeElement : null;
+    // Without the focus the window gets lower to share the screen with another app. A keyboard may close in steps after its
+    // field was left.
+    const typing = window.matchMedia('(pointer: coarse)').matches && document.hasFocus() && !!(field ?? root.dataset.keyboard);
+    const taken = keyboardTook(laidOut, now, typing);
+    if (taken > LAYOUT_BREAKPOINTS.leastKeyboard) {
+      root.dataset.keyboard = 'up';
+      field?.scrollIntoView({ block: 'nearest' }); // the settings around it got lower
+    } else {
+      delete root.dataset.keyboard;
+    }
+    if (!taken) {
+      laidOut = now;
+      currentLayout = pickLayout(now.width, now.height);
       root.dataset.layout = currentLayout;
     }
     syncStartScreen();

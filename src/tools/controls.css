@@ -68,5 +68,15 @@
 .shell[data-layout='sideways-phone'] .tool-buttons .button:not(.button-icon) { padding-inline: var(--space-8); }
 .shell[data-layout='sideways-phone'] .tool-foot > :is(.tool-error, .social-says) { max-height: 30dvh; overflow-y: auto; } /* the settings stay in reach over it */
 
+/* An upright phone over its open keyboard is as low: the title scrolls away there too, so that a pressed number fits above the
+   foot at every interface size. */
+@media (max-height: 37.5rem) {
+  .shell[data-layout='narrow'][data-keyboard] .shell-panel:has(.tool-panel) { overflow-y: auto; scroll-padding-block-end: 5rem; }
+  .shell[data-layout='narrow'][data-keyboard] .shell-panel-body:has(> .tool-panel),
+  .shell[data-layout='narrow'][data-keyboard] .tool-panel, .shell[data-layout='narrow'][data-keyboard] .tool-settings { flex: 1 0 auto; overflow-y: visible; }
+  .shell[data-layout='narrow'][data-keyboard] .tool-foot { position: sticky; inset-block-end: 0; margin-block-end: calc(-1 * var(--space-8)); padding-block-end: var(--space-8); background: var(--surface); }
+  .shell[data-keyboard] .tool-settings input { scroll-margin-block: var(--space-4); }
+}
+
 /* The changed picture, over the stage's own. */
 .tool-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: var(--checks); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

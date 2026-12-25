@@ -794,6 +794,22 @@
   pointer-events: none;
 }
 
+/* Over an open keyboard an upright phone has little height left: the tools give theirs to the settings and the picture
+   (what scrolls in the panel: tools/controls.css). A tablet has enough for all. */
+@media (max-height: 37.5rem) {
+  .shell[data-layout='narrow'][data-keyboard]:has(input:focus) .shell-rail {
+    display: none;
+  }
+
+  .shell[data-layout='narrow'][data-keyboard] .shell-panel {
+    max-height: max(33dvh, min(18.5rem, 60dvh));
+  }
+
+  .shell[data-layout='narrow'][data-keyboard] .shell-panel-body {
+    padding-block: var(--space-8);
+  }
+}
+
 .shell[data-layout='narrow'] .shell-rail-group {
   flex-direction: row;
   flex-shrink: 0; /* the row slides: squeezed, its tools would lie on each other */
