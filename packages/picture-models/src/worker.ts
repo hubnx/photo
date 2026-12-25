@@ -318,12 +318,14 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     };
 
     if (job === 'remove-background') {
+      const weights = files[0]!;
       const session = await ort.InferenceSession.create(await unpackBackgroundGraph(), {
         ...sessionOptions,
-        externalData: [{ path: 'weights', data: files[0]! }],
+        externalData: [{ path: 'weights', data: weights }],
+      }).finally(() => {
+        // The runtime has its own copy by now, and this one's 98 MB are a lot on a phone: they go at once, not at some later cleaning.
+        (weights.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0);
       });
-      // The runtime has its own copy now, and this one's 98 MB are a lot on a phone: they go at once, not at some later cleaning.
-      (files[0]!.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0);
       const inputName = session.inputNames[0];
       const outputName = session.outputNames.at(-1);
       if (!inputName || !outputName) {
@@ -485,11 +487,6 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     }, isFlatMask);
 
     checkAborted(signal);
-    // A flat mask that WASM stands by is a cut-out: smoke, or a subject that fills the picture.
-    if (isBlankMask(mask.values)) {
-      throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
-    }
-
     return cutOut(picture, mask, encode);
   };
 
@@ -502,6 +499,11 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     checkArrived(picture);
     const { width, height } = picture;
     const mask = resizeMask(found, width, height);
+    // A flat mask that WASM stands by is a cut-out: smoke, or a subject that fills the picture. Looked at in the picture's own size,
+    // for a speck that the model found can be lost on the way to a small one.
+    if (isBlankMask(mask.values)) {
+      throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
+    }
     const canvas = new OffscreenCanvas(width, height);
     const context = getContext2d(canvas);
     context.drawImage(picture, 0, 0);
@@ -988,9 +990,8 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
     if (!controller) return;
     const { signal } = controller;
 
+    let outcome: { payload: WorkerResultPayload; transfer: Transferable[] } | undefined;
     try {
-      let outcome: { payload: WorkerResultPayload; transfer: Transferable[] };
-
       switch (request.type) {
         case 'remove-background':
           try {
@@ -1081,6 +1082,8 @@ export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = f
 
       post({ type: 'result', requestId: request.requestId, payload: outcome.payload }, outcome.transfer);
     } catch (error) {
+      // A result that couldn't be sent is still here, and nobody else would close its picture.
+      for (const item of outcome?.transfer ?? []) if ('close' in item && item.close instanceof Function) item.close();
       const wire = toWireError(error);
       post({ type: 'error', requestId: request.requestId, ...wire, isSpent: couldNotStart(wire.message) });
     } finally {

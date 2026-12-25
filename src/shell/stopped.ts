@@ -5,5 +5,10 @@
 export const wasStoppedAtWork = (): boolean => (history.state as { isWorking?: boolean } | null)?.isWorking === true;
 
 export function noteWork(isWorking: boolean): void {
-  if (wasStoppedAtWork() !== isWorking) history.replaceState(isWorking ? { isWorking } : null, '');
+  if (wasStoppedAtWork() === isWorking) return;
+  try {
+    history.replaceState(isWorking ? { isWorking } : null, '');
+  } catch {
+    // Safari takes only so many in half a minute, and the job matters more than its note.
+  }
 }

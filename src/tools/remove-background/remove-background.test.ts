@@ -252,6 +252,7 @@ function setupDom() {
       clearTimeout: globalThis.clearTimeout.bind(globalThis),
     }),
   );
+  vi.stubGlobal('history', { state: null, replaceState() {} });
   vi.stubGlobal(
     'MutationObserver',
     class {

@@ -95,6 +95,10 @@ it('says why the picture is gone when a phone stopped the page in the middle of 
   second.editor.setBusy('Finding the subject…');
   window.dispatchEvent(new Event('pagehide'));
   expect(start().said()).toBe('');
+
+  // The job goes on where Safari takes no more notes for now.
+  tab.replaceState.mockImplementationOnce(() => { throw new DOMException('too many', 'SecurityError'); });
+  expect(() => second.editor.setBusy('Cutting out…')).not.toThrow();
 });
 
 describe('Download stays primary until a tool action is available', () => {

@@ -95,9 +95,12 @@ function discardResult(from: Worker, payload: WorkerResultPayload): void {
   }
 }
 
-/** On a phone what runs on the processor gets the worker for it. That one and the graphics card's never stand side by side. */
+/**
+ * On a phone what runs on the processor gets the worker for it, and so does a cut-out, which needs no model but may find one asked for
+ * beside it. That worker and the graphics card's never stand side by side.
+ */
 function ensureWorker(backend?: Backend): Worker {
-  const wantsProcessor = backend === 'wasm' && isPhone();
+  const wantsProcessor = backend !== 'webgpu' && isPhone();
   if (backend && wantsProcessor !== onlyProcessor && isIdle()) terminateWorker();
   if (worker) return worker;
 
@@ -491,7 +494,7 @@ export async function preload(jobs: Job[], options?: JobOptions): Promise<void> 
   checkSignalNotAborted(options?.signal);
   if (jobs.length === 0) return;
 
-  const backend = jobs.every(job => backendFor(job) === 'wasm') ? 'wasm' : readPreferredBackend();
+  const backend = jobs.some(job => backendFor(job) === 'wasm') ? 'wasm' : readPreferredBackend();
   const payload = await sendRequest(
     (requestId) => ({
       request: {

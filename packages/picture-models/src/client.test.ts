@@ -228,6 +228,7 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     expect(workers()).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts']);
     selection.close();
     await preload(['remove-background']);
+    await preload(['upscale', 'remove-background']); // both together are the processor's
     expect(workers()).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts, ended', 'worker-wasm.ts']);
 
     isPhone = false;
@@ -260,6 +261,8 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     expect(mask).toEqual({ width, height, values: new Uint8ClampedArray([7]) });
     expect(FakeWorker.instances.map(({ posted }) => posted.map(({ request }) => `${request.type} ${(request as { picture: ImageBitmap }).picture.width}`))).toEqual(expected);
     expect(FakeWorker.instances.slice(0, -1).every(({ terminated }) => terminated)).toBe(true);
+    // The next picture's model is asked for in the worker that stands.
+    for (const { url } of FakeWorker.instances) expect(url!.pathname).toMatch(/worker-wasm\.ts$/);
     FakeWorker.instances.at(-1)!.fail(); // so that no worker is left to answer the release after each test
   });
 

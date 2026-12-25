@@ -354,6 +354,27 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(createSessionMock).not.toHaveBeenCalled();
   });
 
+  it('finds nothing when a small picture has no pixel for the speck that the model found', async () => {
+    const speck = new Float32Array(512 * 512);
+    speck[512 + 1] = 1;
+    createSessionMock.mockResolvedValue(makeBgSession(speck));
+    expect(await (await bootWorker()).send(removeFrom(1))).toMatchObject({ code: 'empty-mask' });
+  });
+
+  it('closes a cut-out that could not be sent to the page', async () => {
+    createSessionMock.mockResolvedValue(makeBgSession(SUBJECT));
+    const worker = await bootWorker();
+    const page = self as unknown as { postMessage: (message: WorkerResponse) => void };
+    const { postMessage } = page;
+    page.postMessage = (message) => {
+      if (message.type === 'result') throw new Error('out of memory');
+      postMessage(message);
+    };
+    FakeBitmap.made = [];
+    expect(await worker.send(removeFrom(1))).toMatchObject({ type: 'error', code: 'out-of-memory' });
+    expect(FakeBitmap.made.map(({ closed }) => closed)).toEqual([true, true]); // the photo, and the cut-out
+  });
+
   it('leaves no bitmap open when the mask cannot be made into a PNG', async () => {
     createSessionMock.mockImplementation(async () => makeBgSession(new Float32Array(512 * 512).fill(0.8)));
     const worker = await bootWorker();
