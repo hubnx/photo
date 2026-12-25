@@ -6,6 +6,7 @@ import { readPreferredBackend, rememberWasmFallback, type Backend } from './back
 import { BUNDLED_WORKER_NAME } from './models';
 import {
   collectTransferBuffers,
+  type ModelFiles,
   type OpenModel,
   type PhoneModelCall,
   type PhoneModelResult,
@@ -48,6 +49,7 @@ let bundled = false;
 let phoneModelsLoader: (() => Promise<PhoneModels>) | null = null;
 let phoneModelsPromise: Promise<PhoneModels> | null = null;
 let phoneWorkerState: PhoneWorkerState | null = null;
+let lastPhoneOpen: Promise<unknown> = Promise.resolve();
 
 /** How long the worker stays after its last job on a phone, whose system ends a page that takes too much memory. */
 const STAYS_ON_PHONE_MS = 10_000;
@@ -93,6 +95,29 @@ function closePhoneWorker(state: PhoneWorkerState | null): void {
   }
 }
 
+/**
+ * One model at a time, whichever worker asks: one still opening for a worker that has ended is closed before the next is opened, so
+ * that the phone never holds both. Nothing when the asking worker has ended.
+ */
+function openPhoneModel(state: PhoneWorkerState, files: ModelFiles): Promise<{ modelId: number; model: OpenModel } | null> {
+  const before = lastPhoneOpen;
+  const opening = (async () => {
+    const door = await loadPhoneModels();
+    await before;
+    if (state.closed) return null;
+    const model = await door.open(files);
+    if (state.closed) {
+      await model.close().catch((error) => console.warn('picture-models.phone-model-close-failed', { error }));
+      return null;
+    }
+    const modelId = state.nextModelId++;
+    state.models.set(modelId, model);
+    return { modelId, model };
+  })();
+  lastPhoneOpen = opening.catch(() => undefined);
+  return opening;
+}
+
 function phoneError(error: unknown): Extract<PhoneModelResult, { ok: false }> {
   return error instanceof Error
     ? { ok: false, name: error.name, message: error.message }
@@ -136,15 +161,9 @@ async function handlePhoneCall(
 
   try {
     if (call.kind === 'open') {
-      const door = await loadPhoneModels();
-      if (state.closed) return;
-      const model = await door.open(call.files);
-      if (state.closed) {
-        void model.close().catch((error) => console.warn('picture-models.phone-model-close-failed', { error }));
-        return;
-      }
-      const modelId = state.nextModelId++;
-      state.models.set(modelId, model);
+      const opened = await openPhoneModel(state, call.files);
+      if (!opened) return;
+      const { modelId, model } = opened;
       reply({ ok: true, kind: 'open', modelId, inputs: model.inputs, outputs: model.outputs });
       return;
     }
@@ -170,8 +189,8 @@ async function handlePhoneCall(
   }
 }
 
-/** A touch screen stands for a device whose system ends a page that takes too much memory. */
-const isPhone = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+/** A touch screen stands for a device whose system ends a page that takes too much memory. An app whose phone runs the models is on one, with a mouse too. */
+const isPhone = (): boolean => phoneModelsLoader !== null || (globalThis.matchMedia?.('(pointer: coarse)').matches ?? false);
 
 /** On a phone the background's model runs on the processor: with the graphics card's runtime the page took more than an iPhone with 4 GB allows. */
 const backendFor = (job: Job): Backend => (job === 'remove-background' && isPhone() ? 'wasm' : readPreferredBackend());

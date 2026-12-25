@@ -457,8 +457,9 @@ describe('phone-runtime and worker-phone through the shell door', () => {
     }
   });
 
-  it('closes models when the coarse-pointer worker ends between remove-background and cut-out on a >4 MP picture', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+  it.each([true, false])('ends the worker and its models between remove-background and cut-out on a >4 MP picture, and once idle (a touch screen: %s)', async (touch) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === '(pointer: coarse)' }));
+    const timers = vi.spyOn(globalThis, 'setTimeout');
     const events: string[] = [];
     BridgedWorker.onRequestPost = (request) => {
       if (request.type === 'remove-background' || request.type === 'cut-out') events.push(request.type);
@@ -485,8 +486,49 @@ describe('phone-runtime and worker-phone through the shell door', () => {
     expect([(cutout as unknown as PixelBitmap).width, (cutout as unknown as PixelBitmap).height]).toEqual([2001, 2000]);
     expect(events).toEqual(['remove-background', 'open', 'close', 'cut-out']);
     expect(BridgedWorker.instances.map((w) => w.url.pathname.split('/').at(-1))).toEqual(['worker-phone.ts', 'worker-phone.ts']);
-    expect(BridgedWorker.instances[0]!.terminated).toBe(true);
-    await models.release();
+    expect(BridgedWorker.instances.map((w) => w.terminated)).toEqual([true, false]);
+    const idle = timers.mock.calls.filter(([, ms]) => ms === 10_000).at(-1)?.[0] as (() => void) | undefined;
+    timers.mockRestore();
+    idle?.();
+    expect(BridgedWorker.instances.map((w) => w.terminated)).toEqual([true, true]);
+  });
+
+  it('opens the next model only once one that came too late is closed', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const events: string[] = [];
+      const answers: Array<() => void> = [];
+      const models = await import('./index');
+      models.useModelsOf(async () => ({
+        open: () => new Promise<OpenModel>((resolve) => {
+          const nth = answers.length + 1;
+          events.push(`open ${nth}`);
+          answers.push(() => resolve({
+            inputs: [{ name: 'input', type: 'float32' }],
+            outputs: ['output'],
+            run: async () => ({}),
+            close: async () => { events.push(`close ${nth}`); },
+          }));
+        }),
+      }));
+
+      const first = models.preload(['upscale']).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(events).toEqual(['open 1']), { timeout: 10_000 });
+      BridgedWorker.instances[0]!.crash('gone');
+      await first;
+
+      const second = models.preload(['upscale']);
+      await vi.waitFor(() => expect(BridgedWorker.instances[1]?.transfers.map(({ kind }) => kind)).toEqual(['open']), { timeout: 10_000 });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(events).toEqual(['open 1']);
+
+      answers[0]!();
+      await vi.waitFor(() => expect(events).toEqual(['open 1', 'close 1', 'open 2']), { timeout: 10_000 });
+      answers[1]!();
+      await bounded(second);
+    } finally {
+      quiet.mockRestore();
+    }
   });
 
   it('closes open models when the worker ends, also one still opening as soon as it stands, and drops late answers', async () => {
