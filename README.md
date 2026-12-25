@@ -19,7 +19,7 @@ Open [photo.hubnx.com](https://photo.hubnx.com/), drop a photo in, and press the
 - **Upscales** a small picture to 2 or 4 times its size.
 - **Resizes for every platform**: one photo in the size each social network asks for, framed on its subject, in one download.
 - **Fixes the light, crops and resizes**: press Auto or use the sliders; any shape, straighten, turn and mirror; exact pixels.
-- **Saves** as PNG, JPG, WebP or PSD, without the location or camera details the photo held.
+- **Saves** as PNG, JPG or PSD, and as WebP where the browser can write it (Safari can't), without the location or camera details the photo held.
 
 After your first visit it works offline. The first time a tool needs an AI model, your browser downloads it and keeps it: 98 MB to find the subject, 5 MB to upscale.
 
