@@ -42,6 +42,7 @@ export type PictureModelsErrorCode =
   | 'download-failed'
   | 'failed'
   | 'out-of-memory'
+  | 'no-room-for-model'
   | 'picture-too-small'
   | 'empty-mask'
   | 'cancelled';

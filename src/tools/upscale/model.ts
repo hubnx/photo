@@ -1,5 +1,5 @@
 import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
-import { pictureWord } from '../../core/phone';
+import { MORE_ROOM, pictureWord } from '../../core/phone';
 import type { StepName } from '../../core/types';
 
 export type UpscaleFactor = 2 | 4;
@@ -167,6 +167,8 @@ export function formatUpscaleError(error: unknown, factor: UpscaleFactor): Upsca
           message: `This picture is too large for this ${pictureWord('browser')}'s memory. Make it smaller, then try again.`,
           offer2x: false,
         };
+      case 'no-room-for-model':
+        return { message: `This ${pictureWord('browser')} has too little memory left to upscale. ${MORE_ROOM}`, offer2x: false };
       case 'picture-too-small':
         return {
           message: 'This picture is too small to upscale. Open a larger picture and try again.',

@@ -1,5 +1,5 @@
 import { modelsAreBundled, PictureModelsError, type Progress } from '@hubnx/picture-models';
-import { phone, pictureWord } from '../../core/phone';
+import { MORE_ROOM, phone, pictureWord } from '../../core/phone';
 import { SAVED_WHERE } from '../../core/save-file';
 
 /** History step name committed when removing the background. */
@@ -105,8 +105,9 @@ export function describeError(error: unknown, pictures = 1): ErrorDescription {
       : pair("The cut-outs couldn't be saved as a zip file.", 'Choose fewer pictures and try again.');
   }
 
-  // A missing download stops them all alike, and only it has the fix.
-  if (pictures > 1 && !isDownloadFailure(error)) {
+  // A missing download stops them all alike, and so does a model that finds no room: only they have the fix.
+  const stopsAll = isDownloadFailure(error) || (error instanceof PictureModelsError && error.code === 'no-room-for-model');
+  if (pictures > 1 && !stopsAll) {
     return pair(`None of the ${pictures} pictures worked.`, 'Try one on its own to see why.');
   }
 
@@ -123,6 +124,8 @@ export function describeError(error: unknown, pictures = 1): ErrorDescription {
           `This picture is too large for this ${pictureWord('browser')}'s memory.`,
           'Make it smaller, then try again.',
         );
+      case 'no-room-for-model':
+        return pair(`This ${pictureWord('browser')} has too little memory left to remove the background.`, MORE_ROOM);
       case 'picture-too-small':
         return pair(
           'This picture is too small to find a subject.',

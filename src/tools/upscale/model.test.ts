@@ -145,6 +145,12 @@ describe('upscale error formatting', () => {
     expect(at2x?.offer2x).toBe(false);
     expect(at2x?.message).toMatch(/memory/i);
     expect(at2x?.message).not.toContain('2×');
+
+    // It is the model that finds no room, so neither 2× nor a smaller picture would help.
+    expect(formatUpscaleError(new PictureModelsError('no-room-for-model', 'oom'), 4)).toEqual({
+      message: 'This browser has too little memory left to upscale. Close other tabs and try again, or use a device with more memory.',
+      offer2x: false,
+    });
   });
 
   it('explains picture-too-small and uses the general message for other errors', () => {

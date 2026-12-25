@@ -1,8 +1,7 @@
-// Module Web Worker for @hubnx/picture-models: downloads models via the Cache API, reuses ONNX Runtime sessions,
-// runs WebGPU first with automatic fallback to WASM, and encodes PNG Blobs off the main thread.
+// What the module Web Workers of @hubnx/picture-models do: download models via the Cache API, reuse ONNX Runtime sessions,
+// run WebGPU first with automatic fallback to WASM, and encode PNG Blobs off the main thread.
 
-import * as ort from 'onnxruntime-web/webgpu';
-import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
+import type * as Ort from 'onnxruntime-web/webgpu';
 import backgroundGraphUrl from '../graphs/birefnet-lite-512.bin?url&inline';
 import type { Backend } from './backend';
 import { downloadJobFiles } from './cache';
@@ -26,6 +25,7 @@ import { isFetchFailure, isOutOfMemoryError, PictureModelsError, type Job, type 
 const IMAGENET_MEAN = [0.485, 0.456, 0.406] as const;
 const IMAGENET_STD = [0.229, 0.224, 0.225] as const;
 const BIREFNET_SIDE = 512;
+const CUT_OUT_ROWS = 256;
 const SLIMSAM_ENCODER_SIDE = 1024;
 /** SlimSAM's decoder returns 3 candidate masks of 256×256 logits: pred_masks [1, 1, 3, 256, 256]. */
 const SLIMSAM_MASKS = 3;
@@ -34,7 +34,7 @@ const SLIMSAM_MASK_SIDE = 256;
 type BackgroundSession = {
   job: 'remove-background';
   backend: Backend;
-  session: ort.InferenceSession;
+  session: Ort.InferenceSession;
   inputName: string;
   inputType: 'float16' | 'float32';
   outputName: string;
@@ -43,20 +43,20 @@ type BackgroundSession = {
 type SelectSession = {
   job: 'select';
   backend: Backend;
-  encoder: ort.InferenceSession;
-  decoder: ort.InferenceSession;
+  encoder: Ort.InferenceSession;
+  decoder: Ort.InferenceSession;
 };
 
 type RemoveObjectSession = {
   job: 'remove-object';
   backend: Backend;
-  session: ort.InferenceSession;
+  session: Ort.InferenceSession;
 };
 
 type UpscaleSession = {
   job: 'upscale';
   backend: Backend;
-  session: ort.InferenceSession;
+  session: Ort.InferenceSession;
 };
 
 type LoadedSession = BackgroundSession | SelectSession | RemoveObjectSession | UpscaleSession;
@@ -64,7 +64,7 @@ type LoadedSession = BackgroundSession | SelectSession | RemoveObjectSession | U
 interface StoredEncoding {
   id: number;
   backend: Backend;
-  outputs: ort.InferenceSession.ReturnType;
+  outputs: Ort.InferenceSession.ReturnType;
   scale: number;
   width: number;
   height: number;
@@ -115,10 +115,13 @@ const couldNotStart = (message: string): boolean =>
 // It speaks and listens as the Worker its page holds does.
 const workerScope = self as unknown as Worker & { name: string; location: Location };
 
-// onnxruntime-web's bundled build spawns Emscripten pthread sub-workers using import.meta.url with
-// self.name === 'em-pthread'. Skip registering our RPC listener in those sub-workers so we never
-// interfere with Emscripten's own message handler.
-if (!workerScope.name?.startsWith('em-pthread')) {
+/** Does every job in the worker that calls it. A runtime with `onlyProcessor` knows no graphics card, whatever a job asks for. */
+export function startJobs(ort: typeof Ort, ortWasmUrl: string, onlyProcessor = false): void {
+  // onnxruntime-web's bundled build spawns Emscripten pthread sub-workers using import.meta.url with
+  // self.name === 'em-pthread'. Skip registering our RPC listener in those sub-workers so we never
+  // interfere with Emscripten's own message handler.
+  if (workerScope.name?.startsWith('em-pthread')) return;
+
   ort.env.logLevel = 'error';
   ort.env.wasm.proxy = false;
   ort.env.wasm.wasmPaths = {
@@ -129,7 +132,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
   const encodings = new Map<number, StoredEncoding>();
   const activeControllers = new Map<number, AbortController>();
   let nextEncodingId = 1;
-  let forcedWasm = false;
+  let forcedWasm = onlyProcessor;
   let serialQueue: Promise<void> = Promise.resolve();
 
   const post = (message: WorkerResponse, transfer: Transferable[] = []): void => {
@@ -155,7 +158,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
 
   const resolveModelUrl = (url: string): string => new URL(url, workerScope.location.href).href;
 
-  const disposeTensorMap = (tensors: ort.InferenceSession.ReturnType): void => {
+  const disposeTensorMap = (tensors: Ort.InferenceSession.ReturnType): void => {
     for (const value of Object.values(tensors)) {
       if (value && typeof value.dispose === 'function') {
         try {
@@ -253,14 +256,27 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     return canvas.convertToBlob({ type: 'image/png' });
   };
 
-  const readTensorAsNumbers = (tensor: ort.Tensor): ArrayLike<number> => {
+  const readTensorAsNumbers = (tensor: Ort.Tensor): ArrayLike<number> => {
     if (tensor.type === 'float16' && tensor.data instanceof Uint16Array) {
       return float16BitsArrayToFloat32(tensor.data);
     }
     return tensor.data as ArrayLike<number>;
   };
 
-  const loadSessionForJob = async <J extends Job>(
+  /** For what takes as much memory with a small picture as with a large one: where there is too little for it, no smaller picture helps. */
+  const sameForAnyPicture = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof PictureModelsError || !isOutOfMemoryError(error)) throw error;
+      throw new PictureModelsError('no-room-for-model', `picture-models.no-room-for-model: ${messageOf(error)}`, { cause: error });
+    }
+  };
+
+  const loadSessionForJob = <J extends Job>(...wanted: Parameters<typeof startSession<J>>): ReturnType<typeof startSession<J>> =>
+    sameForAnyPicture(() => startSession(...wanted));
+
+  const startSession = async <J extends Job>(
     job: J,
     backend: Backend,
     requestId: number,
@@ -295,7 +311,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     checkAborted(signal);
     if (!bundled) preparing();
 
-    const sessionOptions: ort.InferenceSession.SessionOptions = {
+    const sessionOptions: Ort.InferenceSession.SessionOptions = {
       executionProviders: [backend],
       graphOptimizationLevel: 'all',
       logSeverityLevel: ERRORS_ONLY,
@@ -306,6 +322,8 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         ...sessionOptions,
         externalData: [{ path: 'weights', data: files[0]! }],
       });
+      // The runtime has its own copy now, and this one's 98 MB are a lot on a phone: they go at once, not at some later cleaning.
+      (files[0]!.buffer as ArrayBuffer & { transfer?: (size: number) => ArrayBuffer }).transfer?.(0);
       const inputName = session.inputNames[0];
       const outputName = session.outputNames.at(-1);
       if (!inputName || !outputName) {
@@ -423,7 +441,6 @@ if (!workerScope.name?.startsWith('em-pthread')) {
     signal: AbortSignal,
   ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
     checkArrived(picture);
-    const { width, height } = picture;
     const mask = await runWithBackendFallback('remove-background', requestedBackend, signal, async (backend) => {
       const loaded = await loadSessionForJob('remove-background', backend, requestId, signal);
       checkAborted(signal);
@@ -448,9 +465,9 @@ if (!workerScope.name?.startsWith('em-pthread')) {
           ? new ort.Tensor('float16', float32ArrayToFloat16Bits(floatValues), [1, 3, BIREFNET_SIDE, BIREFNET_SIDE])
           : new ort.Tensor('float32', floatValues, [1, 3, BIREFNET_SIDE, BIREFNET_SIDE]);
 
-      let results: ort.InferenceSession.ReturnType | undefined;
+      let results: Ort.InferenceSession.ReturnType | undefined;
       try {
-        results = await loaded.session.run({ [loaded.inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY });
+        results = await sameForAnyPicture(() => loaded.session.run({ [loaded.inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY }));
         checkAborted(signal);
         const output = results[loaded.outputName];
         if (!output) {
@@ -460,8 +477,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         if (isBrokenOutput(outputValues, BIREFNET_SIDE * BIREFNET_SIDE)) {
           throw new Error('picture-models.remove-background: model output was broken (NaN or size mismatch)');
         }
-        const modelMask = outputToOpacityMask(outputValues);
-        return resizeMask({ width: BIREFNET_SIDE, height: BIREFNET_SIDE, values: modelMask }, width, height);
+        return { width: BIREFNET_SIDE, height: BIREFNET_SIDE, values: outputToOpacityMask(outputValues) };
       } finally {
         inputTensor.dispose();
         if (results) disposeTensorMap(results);
@@ -474,24 +490,39 @@ if (!workerScope.name?.startsWith('em-pthread')) {
       throw new PictureModelsError('empty-mask', 'picture-models.remove-background: no subject found in picture');
     }
 
-    const pictureCanvas = new OffscreenCanvas(width, height);
-    const pictureContext = getContext2d(pictureCanvas);
-    pictureContext.drawImage(picture, 0, 0);
-    const cutoutData = pictureContext.getImageData(0, 0, width, height);
-    // A large photo fills a phone's memory: what is done with goes before the result is made.
-    pictureCanvas.width = 0;
-    pictureCanvas.height = 0;
+    return cutOut(picture, mask, encode);
+  };
+
+  /** The picture, as see-through as the mask says. Closes the picture. */
+  const cutOut = async (
+    picture: ImageBitmap,
+    found: Mask,
+    encode: 'png' | undefined,
+  ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
+    checkArrived(picture);
+    const { width, height } = picture;
+    const mask = resizeMask(found, width, height);
+    const canvas = new OffscreenCanvas(width, height);
+    const context = getContext2d(canvas);
+    context.drawImage(picture, 0, 0);
     picture.close();
-    const pixels = cutoutData.data;
-    for (let index = 0; index < mask.values.length; index++) {
-      const sourceAlpha = pixels[index * 4 + 3] ?? 255;
-      const maskValue = mask.values[index] ?? 0;
-      pixels[index * 4 + 3] = sourceAlpha === 255 ? maskValue : Math.round((sourceAlpha * maskValue) / 255);
+    // A few rows at a time: a second copy of a large photo is a lot for a phone.
+    for (let top = 0; top < height; top += CUT_OUT_ROWS) {
+      const rows = context.getImageData(0, top, width, Math.min(CUT_OUT_ROWS, height - top));
+      const pixels = rows.data;
+      const from = top * width;
+      for (let index = 0; index < pixels.length / 4; index++) {
+        const sourceAlpha = pixels[index * 4 + 3]!;
+        const maskValue = mask.values[from + index]!;
+        pixels[index * 4 + 3] = sourceAlpha === 255 ? maskValue : Math.round((sourceAlpha * maskValue) / 255);
+      }
+      context.putImageData(rows, 0, top);
     }
 
     const finalMask: Mask = encode === 'png' ? { ...mask, png: await encodeMaskToPng(mask) } : mask;
+    const png = encode === 'png' ? await canvas.convertToBlob({ type: 'image/png' }) : undefined;
     // Last, since nobody would close it if a step after it failed.
-    const { bitmap: cutout, png } = await imageDataToBitmap(cutoutData, encode);
+    const cutout = canvas.transferToImageBitmap();
     return {
       payload: png
         ? { kind: 'remove-background', cutout, mask: finalMask, png }
@@ -612,7 +643,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
 
       const pointsTensor = new ort.Tensor('float32', encodedPoints.coords, [1, 1, encodedPoints.count, 2]);
       const labelsTensor = new ort.Tensor('int64', encodedPoints.labels, [1, 1, encodedPoints.count]);
-      const feeds: Record<string, ort.OnnxValue> = {};
+      const feeds: Record<string, Ort.OnnxValue> = {};
       for (const name of loaded.decoder.inputNames) {
         if (name === 'input_points') feeds[name] = pointsTensor;
         else if (name === 'input_labels') feeds[name] = labelsTensor;
@@ -620,7 +651,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         else throw new Error(`picture-models.select: unknown decoder input "${name}"`);
       }
 
-      let results: ort.InferenceSession.ReturnType | undefined;
+      let results: Ort.InferenceSession.ReturnType | undefined;
       try {
         results = await loaded.decoder.run(feeds, { logSeverityLevel: ERRORS_ONLY });
         checkAborted(signal);
@@ -728,7 +759,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
 
       const imageTensor = new ort.Tensor('uint8', image, [1, 3, height, width]);
       const keepTensor = new ort.Tensor('uint8', keep, [1, 1, height, width]);
-      let results: ort.InferenceSession.ReturnType | undefined;
+      let results: Ort.InferenceSession.ReturnType | undefined;
       try {
         results = await loaded.session.run({ [imageInputName]: imageTensor, [maskInputName]: keepTensor }, { logSeverityLevel: ERRORS_ONLY });
         checkAborted(signal);
@@ -826,7 +857,7 @@ if (!workerScope.name?.startsWith('em-pthread')) {
         }
 
         const inputTensor = new ort.Tensor('float32', inputBuffer, [1, 3, UPSCALE_TILE_SIDE, UPSCALE_TILE_SIDE]);
-        let outputs: ort.InferenceSession.ReturnType | undefined;
+        let outputs: Ort.InferenceSession.ReturnType | undefined;
         try {
           outputs = await loaded.session.run({ [inputName]: inputTensor }, { logSeverityLevel: ERRORS_ONLY });
           const outputTensor = outputs[outputName];
@@ -971,6 +1002,14 @@ if (!workerScope.name?.startsWith('em-pthread')) {
               request.encode,
               signal,
             );
+          } finally {
+            request.picture.close();
+          }
+          break;
+        case 'cut-out':
+          try {
+            checkAborted(signal);
+            outcome = await cutOut(request.picture, request.mask, request.encode);
           } finally {
             request.picture.close();
           }

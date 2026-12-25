@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { prepareSelection, preload, release, removeBackground, removeObject } from './client';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 import { PictureModelsError } from './types';
@@ -22,7 +22,7 @@ class FakeWorker {
   private nextEncodingId = 1;
   onRequest?: (worker: FakeWorker, request: WorkerRequest, transfer: Transferable[]) => void;
 
-  constructor(_url?: URL, readonly options: WorkerOptions = {}) {
+  constructor(readonly url?: URL, readonly options: WorkerOptions = {}) {
     FakeWorker.instances.push(this);
   }
 
@@ -89,9 +89,22 @@ class FakeWorker {
   }
 }
 
+class FakeCanvas {
+  constructor(readonly width: number, readonly height: number) {}
+  getContext(): { drawImage: () => void } {
+    return { drawImage: () => {} };
+  }
+  transferToImageBitmap(): FakeBitmap {
+    return new FakeBitmap(this.width, this.height);
+  }
+}
+
 const originalWorker = globalThis.Worker;
 const originalImageBitmap = globalThis.ImageBitmap;
 const originalCreateImageBitmap = globalThis.createImageBitmap;
+
+/** The number of the first request a worker got. */
+const requestIdOf = ({ posted }: FakeWorker): number => (posted[0]!.request as { requestId: number }).requestId;
 
 describe('client worker generation, error wrapping, and mask transfer', () => {
   beforeEach(() => {
@@ -194,6 +207,60 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     await preload(['upscale']);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(FakeWorker.instances.map(({ terminated }) => terminated)).toEqual([true, true, false]);
+  });
+
+  it("on a phone gives the cut-out the processor's worker and other jobs the graphics card's, never both at once", async ({ onTestFinished }) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    let isPhone = true;
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: isPhone && query === '(pointer: coarse)' }));
+    vi.stubGlobal('navigator', { gpu: {} });
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    const picture = new FakeBitmap(16, 16) as unknown as ImageBitmap;
+    const workers = () => FakeWorker.instances.map(({ url, terminated }) => `${url!.pathname.split('/').at(-1)}${terminated ? ', ended' : ''}`);
+
+    void removeBackground(picture).catch(() => {});
+    await vi.waitFor(() => { expect(FakeWorker.instances[0]?.posted[0]?.request).toMatchObject({ type: 'remove-background', backend: 'wasm' }); });
+    await preload(['upscale']); // the cut-out is still being made, and ending its worker would lose it
+    expect(workers()).toEqual(['worker-wasm.ts']);
+    FakeWorker.instances[0]!.emit({ type: 'error', requestId: requestIdOf(FakeWorker.instances[0]!), code: 'failed', message: 'over', isSpent: false });
+    const selection = await prepareSelection(picture);
+    await preload(['remove-background']); // the selection lives in the worker that stands
+    expect(workers()).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts']);
+    selection.close();
+    await preload(['remove-background']);
+    expect(workers()).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts, ended', 'worker-wasm.ts']);
+
+    isPhone = false;
+    await preload(['remove-background']);
+    expect(workers().slice(2)).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts']);
+  });
+
+  it.each([
+    ['', 2000, 1500, [['remove-background 512', 'cut-out 2000']]],
+    [' in a new worker, for it is large', 4000, 3000, [['remove-background 512'], ['cut-out 4000']]],
+  ])('on a phone shows the model a small copy, and cuts the whole picture out after that%s', async (_how, width, height, expected) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+    const made: FakeBitmap[] = [];
+    vi.stubGlobal('Worker', class extends FakeWorker {
+      override onRequest = (self: FakeWorker, request: WorkerRequest) => {
+        if (request.type !== 'remove-background' && request.type !== 'cut-out') return;
+        const { width, height } = request.picture;
+        if (request.type === 'remove-background') expect(createImageBitmap).not.toHaveBeenCalled();
+        const cutout = new FakeBitmap(width, height);
+        made.push(cutout);
+        const mask = { width, height, values: new Uint8ClampedArray(request.type === 'cut-out' ? request.mask.values : [7]) };
+        queueMicrotask(() => self.emit({ type: 'result', requestId: request.requestId, payload: { kind: 'remove-background', cutout: cutout as unknown as ImageBitmap, mask } }));
+      };
+    });
+    const { cutout, mask } = await removeBackground(new FakeBitmap(width, height) as unknown as ImageBitmap);
+    expect(cutout).toBe(made[1]);
+    expect(made.map(({ closed }) => closed)).toEqual([true, false]);
+    expect(mask).toEqual({ width, height, values: new Uint8ClampedArray([7]) });
+    expect(FakeWorker.instances.map(({ posted }) => posted.map(({ request }) => `${request.type} ${(request as { picture: ImageBitmap }).picture.width}`))).toEqual(expected);
+    expect(FakeWorker.instances.slice(0, -1).every(({ terminated }) => terminated)).toBe(true);
+    FakeWorker.instances.at(-1)!.fail(); // so that no worker is left to answer the release after each test
   });
 
   it('wraps bitmap clone failures as PictureModelsError out-of-memory with cause', async () => {

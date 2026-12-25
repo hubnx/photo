@@ -1380,6 +1380,12 @@ describe('PictureModelsError messages', () => {
     expect(oom.cause).toContain('memory');
     expect(oom.fix).toContain('smaller');
 
+    const noRoom = describeError(new PictureModelsError('no-room-for-model', 'oom'));
+    expect(noRoom.message).toBe(
+      'This browser has too little memory left to remove the background. Close other tabs and try again, or use a device with more memory.',
+    );
+    expect(describeError(new PictureModelsError('no-room-for-model', 'oom'), 3)).toEqual(noRoom);
+
     const tooSmall = describeError(new PictureModelsError('picture-too-small', 'tiny'));
     expect(tooSmall.cause).toContain('too small');
     expect(tooSmall.fix).toContain('larger');

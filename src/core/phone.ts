@@ -5,3 +5,6 @@ const appWords = { Download: 'Save', download: 'save', Downloaded: 'Saved', down
 export function pictureWord(word: keyof typeof appWords) {
   return phone ? appWords[word] : word;
 }
+
+/** What helps when a model finds no room, which no smaller picture does. */
+export const MORE_ROOM = `Close other ${phone ? 'apps' : 'tabs'} and try again, or use a device with more memory.`;

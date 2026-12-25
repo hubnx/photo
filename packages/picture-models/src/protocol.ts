@@ -12,6 +12,14 @@ export type WorkerRequest =
       encode?: 'png';
     }
   | {
+      /** The second half of 'remove-background', which answers it: the mask, of any size, is there already. */
+      type: 'cut-out';
+      requestId: number;
+      picture: ImageBitmap;
+      mask: Mask;
+      encode?: 'png';
+    }
+  | {
       type: 'prepare-selection';
       requestId: number;
       picture: ImageBitmap;

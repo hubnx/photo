@@ -64,6 +64,39 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   shell.destroy();
 });
 
+it('says why the picture is gone when a phone stopped the page in the middle of a job, and only then', () => {
+  // The tab's history entry, which outlives a stopped page.
+  const tab = { state: null as unknown, replaceState: vi.fn((state: unknown) => { tab.state = state; }) };
+  onTestFinished(() => { vi.unstubAllGlobals(); });
+  const start = () => {
+    const { elements, createElement } = setupShellDom();
+    vi.stubGlobal('history', tab);
+    const editor = createEditor();
+    const shell = mountShell(createElement(), { editor, tools: [] });
+    const alert = elements.find((el) => el.className === 'shell-start-error')!;
+    return { editor, shell, said: () => (alert.hidden ? '' : words(alert).trim()) };
+  };
+
+  const first = start();
+  expect(first.said()).toBe('');
+  first.editor.setBusy('Finding the subject…');
+  first.editor.setBusy('Finding the subject… 50 %');
+  expect(tab.replaceState).toHaveBeenCalledOnce(); // Safari takes only so many a minute
+
+  const second = start(); // the phone stopped the first page, which could say nothing any more
+  expect(second.said()).toMatch(/^The editor was stopped while it worked, most likely because this browser's memory was full\. Open your picture again\./);
+  expect(start().said()).toBe('');
+
+  second.editor.setBusy('Finding the subject…');
+  second.editor.setBusy(null);
+  expect(start().said()).toBe('');
+
+  // Left or reloaded by hand while it worked: whoever does that knows why.
+  second.editor.setBusy('Finding the subject…');
+  window.dispatchEvent(new Event('pagehide'));
+  expect(start().said()).toBe('');
+});
+
 describe('Download stays primary until a tool action is available', () => {
   it('ignores a button in a hidden section even without checkVisibility', () => {
     const section = { hidden: true } as HTMLElement;
@@ -126,6 +159,7 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
     documentElement: root, createElement, createElementNS: (_ns: string, tag: string) => createElement(tag),
   }));
   vi.stubGlobal('window', win);
+  vi.stubGlobal('history', { state: null, replaceState() {} });
   vi.stubGlobal('MutationObserver', class { observe() {} disconnect() {} });
   return { elements, createElement, win };
 }

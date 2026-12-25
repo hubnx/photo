@@ -2,7 +2,7 @@
 // Transfers cloned ImageBitmaps so callers keep ownership of their own bitmaps, remembers WebGPU→WASM fallback
 // in localStorage, forwards progress and AbortSignal cancellation, and terminates the worker when no job remains.
 
-import { readPreferredBackend, rememberWasmFallback } from './backend';
+import { readPreferredBackend, rememberWasmFallback, type Backend } from './backend';
 import { BUNDLED_WORKER_NAME } from './models';
 import type { WorkerRequest, WorkerResponse, WorkerResultPayload } from './protocol';
 import { UPSCALE_TILE_SIDE } from './tiling';
@@ -25,6 +25,7 @@ interface PendingRequest {
 }
 
 let worker: Worker | null = null;
+let onlyProcessor = false; // which of the two workers it is
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
 const openSelections = new Set<Selection>(); // what they click on lives in the worker
@@ -32,6 +33,8 @@ let bundled = false;
 
 /** How long the worker stays after its last job on a phone, whose system ends a page that takes too much memory. */
 const STAYS_ON_PHONE_MS = 10_000;
+/** Pixels of a picture whose copies may be too much for a phone beside the model. */
+const LARGE = 4_000_000;
 let leaving: ReturnType<typeof setTimeout> | undefined;
 
 /** Call before the first job, including preload. The worker name survives release and restart. */
@@ -42,6 +45,15 @@ export function useBundledModels(): void {
 export function modelsAreBundled(): boolean {
   return bundled;
 }
+
+/** A touch screen stands for a device whose system ends a page that takes too much memory. */
+const isPhone = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+
+/** On a phone the background's model runs on the processor: with the graphics card's runtime the page took more than an iPhone with 4 GB allows. */
+const backendFor = (job: Job): Backend => (job === 'remove-background' && isPhone() ? 'wasm' : readPreferredBackend());
+
+/** Nobody waits for the worker, and nothing in it is still needed. */
+const isIdle = (): boolean => pending.size === 0 && openSelections.size === 0;
 
 function terminateWorker(): void {
   if (!worker) return;
@@ -54,9 +66,9 @@ function terminateWorker(): void {
 /** Called when a job or a selection has ended. */
 function leaveSoonOnPhone(): void {
   clearTimeout(leaving);
-  if (!globalThis.matchMedia?.('(pointer: coarse)').matches) return;
+  if (!isPhone()) return;
   leaving = setTimeout(() => {
-    if (pending.size === 0 && openSelections.size === 0) terminateWorker();
+    if (isIdle()) terminateWorker();
   }, STAYS_ON_PHONE_MS);
 }
 
@@ -83,15 +95,19 @@ function discardResult(from: Worker, payload: WorkerResultPayload): void {
   }
 }
 
-function ensureWorker(): Worker {
+/** On a phone what runs on the processor gets the worker for it. That one and the graphics card's never stand side by side. */
+function ensureWorker(backend?: Backend): Worker {
+  const wantsProcessor = backend === 'wasm' && isPhone();
+  if (backend && wantsProcessor !== onlyProcessor && isIdle()) terminateWorker();
   if (worker) return worker;
 
   let created: Worker;
   try {
-    created = new Worker(new URL('./worker.ts', import.meta.url), {
-      type: 'module',
-      name: bundled ? BUNDLED_WORKER_NAME : undefined,
-    });
+    const name = bundled ? BUNDLED_WORKER_NAME : undefined;
+    created = wantsProcessor
+      ? new Worker(new URL('./worker-wasm.ts', import.meta.url), { type: 'module', name })
+      : new Worker(new URL('./worker-webgpu.ts', import.meta.url), { type: 'module', name });
+    onlyProcessor = wantsProcessor;
   } catch (error) {
     throw new PictureModelsError(
       isOutOfMemoryError(error) ? 'out-of-memory' : 'failed',
@@ -190,16 +206,16 @@ function sendRequest(
   buildRequest: (requestId: number) => { request: WorkerRequest; transfer?: Transferable[] },
   options?: Pick<JobOptions, 'onProgress' | 'signal'>,
 ): Promise<WorkerResultPayload> {
+  const requestId = nextRequestId++;
+  const { request, transfer = [] } = buildRequest(requestId);
   let activeWorker: Worker;
   try {
     checkSignalNotAborted(options?.signal);
-    activeWorker = ensureWorker();
+    activeWorker = ensureWorker('backend' in request ? request.backend : undefined);
   } catch (error) {
-    closeBitmaps(buildRequest(0).transfer ?? []);
+    closeBitmaps(transfer);
     throw error;
   }
-  const requestId = nextRequestId++;
-  const { request, transfer = [] } = buildRequest(requestId);
 
   return new Promise<WorkerResultPayload>((resolve, reject) => {
     const entry: PendingRequest = {
@@ -238,6 +254,56 @@ function sendRequest(
   });
 }
 
+/** The size at which the background's model looks at a picture. */
+const MODEL_SIDE = 512;
+
+/** What the background's model sees of a picture, whatever the picture's size. */
+function shrinkForModel(picture: ImageBitmap): ImageBitmap {
+  const canvas = new OffscreenCanvas(MODEL_SIDE, MODEL_SIDE);
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new PictureModelsError('out-of-memory', 'picture-models.canvas-unavailable: could not create 2D context');
+  context.drawImage(picture, 0, 0, MODEL_SIDE, MODEL_SIDE);
+  return canvas.transferToImageBitmap();
+}
+
+/**
+ * On a phone the model gets a small copy, and the whole picture is copied only once the model is done. For a large one, such as a
+ * camera's, the model's worker goes first: an iPhone with 4 GB ends a page that takes 1.5, and the model has taken 0.6 of them.
+ */
+async function removeBackgroundInSteps(
+  picture: ImageBitmap,
+  options?: JobOptions,
+): Promise<{ cutout: ImageBitmap; mask: Mask; png?: Blob }> {
+  const small = shrinkForModel(picture);
+  const found = await sendRequest(
+    (requestId) => ({
+      request: { type: 'remove-background', requestId, picture: small, backend: backendFor('remove-background') },
+      transfer: [small],
+    }),
+    options,
+  );
+  if (found.kind !== 'remove-background') {
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected remove-background response');
+  }
+  found.cutout.close();
+  if (picture.width * picture.height > LARGE && isIdle()) terminateWorker();
+  const { mask } = found;
+  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
+  const payload = await sendRequest(
+    (requestId) => ({
+      request: { type: 'cut-out', requestId, picture: bitmapCopy, mask, encode: options?.encode },
+      transfer: [bitmapCopy, mask.values.buffer],
+    }),
+    options,
+  );
+  if (payload.kind !== 'remove-background') {
+    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected cut-out response');
+  }
+  return payload.png
+    ? { cutout: payload.cutout, mask: payload.mask, png: payload.png }
+    : { cutout: payload.cutout, mask: payload.mask };
+}
+
 export async function removeBackground(
   picture: ImageBitmap,
   options?: JobOptions,
@@ -246,6 +312,8 @@ export async function removeBackground(
   if (picture.width < 1 || picture.height < 1) {
     throw new PictureModelsError('picture-too-small', 'picture-models.remove-background: picture is empty');
   }
+
+  if (isPhone()) return removeBackgroundInSteps(picture, options);
 
   const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
   const backend = readPreferredBackend();
@@ -423,7 +491,7 @@ export async function preload(jobs: Job[], options?: JobOptions): Promise<void> 
   checkSignalNotAborted(options?.signal);
   if (jobs.length === 0) return;
 
-  const backend = readPreferredBackend();
+  const backend = jobs.every(job => backendFor(job) === 'wasm') ? 'wasm' : readPreferredBackend();
   const payload = await sendRequest(
     (requestId) => ({
       request: {

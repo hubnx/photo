@@ -14,7 +14,7 @@ interface MockSession {
 const createSessionMock = vi.fn();
 const downloadJobFilesMock = vi.fn();
 
-vi.mock('onnxruntime-web/webgpu', () => ({
+const makeRuntime = () => ({
   env: { wasm: { proxy: true, wasmPaths: {} } },
   Tensor: class MockTensor {
     disposed = false;
@@ -30,11 +30,12 @@ vi.mock('onnxruntime-web/webgpu', () => ({
   InferenceSession: {
     create: (...args: unknown[]) => createSessionMock(...args),
   },
-}));
+});
 
-vi.mock('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url', () => ({
-  default: '/ort-wasm.wasm',
-}));
+vi.mock('onnxruntime-web/webgpu', () => makeRuntime());
+vi.mock('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url', () => ({ default: '/ort-wasm.wasm' }));
+vi.mock('onnxruntime-web/wasm', () => makeRuntime());
+vi.mock('onnxruntime-web/ort-wasm-simd-threaded.wasm?url', () => ({ default: '/ort-wasm-small.wasm' }));
 
 vi.mock('./cache', () => ({
   downloadJobFiles: (...args: unknown[]) => downloadJobFilesMock(...args),
@@ -99,7 +100,7 @@ interface WorkerHarness {
   messages: WorkerResponse[];
 }
 
-async function bootWorker(name = 'picture-models-test-worker'): Promise<WorkerHarness> {
+async function bootWorker(name = 'picture-models-test-worker', build: 'webgpu' | 'wasm' = 'webgpu'): Promise<WorkerHarness> {
   vi.resetModules();
 
   const messages: WorkerResponse[] = [];
@@ -128,7 +129,7 @@ async function bootWorker(name = 'picture-models-test-worker'): Promise<WorkerHa
   globalThis.OffscreenCanvas = FakeOffscreenCanvas as unknown as typeof OffscreenCanvas;
   globalThis.ImageData = FakeImageData as unknown as typeof ImageData;
 
-  await import('./worker');
+  await (build === 'webgpu' ? import('./worker-webgpu') : import('./worker-wasm'));
 
   return {
     messages,
@@ -250,6 +251,19 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(session.run.mock.calls.map(([, options]) => options)).toEqual([{ logSeverityLevel: 3 }]);
   });
 
+  it("does every job on the processor with the processor's runtime, tells no page to remember that, and keeps no copy of the model", async () => {
+    const file = new Uint8Array(3);
+    downloadJobFilesMock.mockResolvedValue([file]);
+    createSessionMock.mockResolvedValue(makeBgSession(new Float32Array(512 * 512).fill(0.2))); // flat: WebGPU's would be made again
+    const worker = await bootWorker(undefined, 'wasm');
+    expect((await worker.send(removeFrom(1))).type).toBe('result');
+    expect(triedOn()).toEqual(['wasm']);
+    expect(worker.messages.some(isFallback)).toBe(false);
+    expect(file.buffer.byteLength).toBe(0);
+    const ort = await import('onnxruntime-web/wasm');
+    expect(ort.env.wasm.wasmPaths).toEqual({ wasm: 'https://photo.hubnx.test/ort-wasm-small.wasm' });
+  });
+
   it("runs the background model by our own steps, whose weights all lie in the model's own file", async () => {
     const file = new Uint8Array([0x08, 0x08, 0x12]);
     downloadJobFilesMock.mockResolvedValue([file]);
@@ -313,20 +327,31 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     for (const asked of FakeOffscreenCanvas.asked) expect(asked).toEqual(['2d', { willReadFrequently: true }]);
   });
 
-  it("lets go of a photo and its copy before it makes the cut-out: together they are more than a phone's memory", async () => {
-    createSessionMock.mockImplementation(async () => makeBgSession(new Float32Array(512 * 512).fill(0.8)));
-    const worker = await bootWorker();
-    FakeOffscreenCanvas.made = [];
-    FakeBitmap.made = [];
-    const request = removeFrom(1);
-    let held: unknown;
-    const whole = vi.spyOn(FakeOffscreenCanvas.prototype, 'transferToImageBitmap').mockImplementation(function (this: FakeOffscreenCanvas) {
-      held = [FakeBitmap.made[0]!.closed, FakeOffscreenCanvas.made.filter((canvas) => canvas !== this && canvas.width === 4).length];
-      return new FakeBitmap(this.width, this.height) as unknown as ImageBitmap;
-    });
-    onTestFinished(() => whole.mockRestore());
-    expect(await worker.send(request)).toMatchObject({ type: 'result' });
-    expect(held).toEqual([true, 0]);
+  it("cuts a picture out a few rows at a time, once the picture itself is let go: a second copy is a lot for a phone", async () => {
+    const [width, height] = [2, 600];
+    const values = Uint8ClampedArray.from({ length: width * height }, (_, index) => index % 251);
+    const held = new Uint8ClampedArray(width * height * 4).fill(255);
+    held[200 * 4 + 3] = 128; // see-through before the cut-out
+    const picture = new FakeBitmap(width, height);
+    const reads: unknown[] = [];
+    const context = vi.spyOn(FakeOffscreenCanvas.prototype, 'getContext').mockImplementation(() => ({
+      drawImage: () => {},
+      getImageData: (_x: number, top: number, wide: number, high: number) => {
+        reads.push([top, high, picture.closed]);
+        const rows = new FakeImageData(wide, high);
+        rows.data.set(held.subarray(top * wide * 4, (top + high) * wide * 4));
+        return rows;
+      },
+      putImageData: (rows: FakeImageData, _x: number, top: number) => { held.set(rows.data, top * width * 4); },
+    }));
+    onTestFinished(() => context.mockRestore());
+    const worker = await bootWorker(undefined, 'wasm');
+    const mask = { width, height, values: values.slice() };
+    const answer = await worker.send({ type: 'cut-out', requestId: 1, picture: picture as unknown as ImageBitmap, mask });
+    expect(answer).toMatchObject({ type: 'result', payload: { kind: 'remove-background', cutout: { width, height }, mask: { width, height, values } } });
+    expect(reads).toEqual([[0, 256, true], [256, 256, true], [512, 88, true]]);
+    expect(held.filter((_, index) => index % 4 === 3)).toEqual(values.map((value, index) => (index === 200 ? 100 : value)));
+    expect(createSessionMock).not.toHaveBeenCalled();
   });
 
   it('leaves no bitmap open when the mask cannot be made into a PNG', async () => {
@@ -420,6 +445,16 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     expect(createSessionMock).not.toHaveBeenCalled();
   });
 
+  it('tells a model that finds no room from a picture that is too large', async () => {
+    const full = { inputNames: ['input'], outputNames: ['output'], inputMetadata: [], release: async () => {}, run: async () => { throw new Error('std::bad_alloc'); } };
+    createSessionMock.mockResolvedValue(full);
+    const ask = { requestId: 1, backend: 'wasm', picture: new FakeBitmap(200, 200) as unknown as ImageBitmap } as const;
+
+    // The background's model sees every picture at one size. What it upscales stands beside the model, and grows with the picture.
+    expect(await (await bootWorker()).send({ ...ask, type: 'remove-background' })).toMatchObject({ code: 'no-room-for-model' });
+    expect(await (await bootWorker()).send({ ...ask, type: 'upscale', factor: 2 })).toMatchObject({ code: 'out-of-memory' });
+  });
+
   it("tells a job that broke from a runtime that couldn't be fetched", async () => {
     const answer = async (message: string, name = 'Error') => {
       createSessionMock.mockReset();
@@ -476,7 +511,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
       isSpent: true,
     });
     expect(await answer('no available backend found. ERR: [wasm] RangeError: Out of memory')).toMatchObject({
-      code: 'out-of-memory',
+      code: 'no-room-for-model',
       isSpent: true,
     });
 
@@ -493,14 +528,14 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
       );
     const worker = await bootWorker();
 
-    expect(await worker.send(removeFrom(1))).toMatchObject({ code: 'out-of-memory', isSpent: true });
+    expect(await worker.send(removeFrom(1))).toMatchObject({ code: 'no-room-for-model', isSpent: true });
     expect(worker.messages.some(isFallback)).toBe(false);
 
     // When the runtime had started, WASM has the last word.
     createSessionMock
       .mockRejectedValueOnce(new Error("Can't create a session. ERROR_CODE: 1, ERROR_MESSAGE: unknown node"))
       .mockRejectedValueOnce(new Error('bad_alloc'));
-    expect(await (await bootWorker()).send(removeFrom(1))).toMatchObject({ code: 'out-of-memory', isSpent: false });
+    expect(await (await bootWorker()).send(removeFrom(1))).toMatchObject({ code: 'no-room-for-model', isSpent: false });
   });
 
   it('says so when the runtime could not start, also for a job that was cancelled meanwhile', async () => {
@@ -516,7 +551,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     };
 
     expect(await cancelledWhile('no available backend found. ERR: [webgpu] RangeError: Out of memory')).toMatchObject({
-      code: 'out-of-memory',
+      code: 'no-room-for-model',
       isSpent: true,
     });
     // Without WebGPU, WASM would still have started: the worker is well, and a cancelled job decides nothing for the next.
@@ -551,7 +586,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     ]) {
       failFirstStart();
       downloadJobFilesMock.mockResolvedValueOnce(file).mockImplementationOnce(whileReadAgain);
-      expect(await answer()).toMatchObject({ code: 'out-of-memory', isSpent: true });
+      expect(await answer()).toMatchObject({ code: 'no-room-for-model', isSpent: true });
       expect(triedOn()).toEqual(['webgpu']);
     }
 

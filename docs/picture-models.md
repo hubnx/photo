@@ -10,6 +10,7 @@ The one package hubnx Photo and hubnx Design call for the jobs that run on a mod
 - **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (Gate 0: re-creating a session costs 3–28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory (Design frees it when its cut-out panel closes, and accepts the slower next start). On a phone the worker also ends by itself, 10 s after the last job, unless a selection is still open.
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). Design stores pictures and masks as files, and encoding a 12-megapixel PNG on the editor's thread would freeze it for about a second.
 - **WebGPU first, checked; WASM otherwise.** A broken result on WebGPU, or a mask with nothing over half opaque, is run again on WASM, whose answer counts; when WASM does better, that computer stays on WASM, remembered (Gate 0: this Mac's AMD GPU gives masks of 4 to 39 out of 255). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
+- **On a phone the background is found on the processor, and the picture is cut out after it.** ONNX Runtime's build for the graphics card takes up to 0.5 GB while a browser gets it ready, whichever of the two then does the work, and its build for the processor hardly any. So a device with a touch screen gets a worker of its own for this job, `worker-wasm.ts`; the other jobs keep `worker-webgpu.ts`, and only one of the two stands at a time. The model is sent a copy of 512 × 512, all it ever sees. Only once it is done is the whole picture copied and cut out, a few rows at a time, and for a picture over 4 megapixels the model's worker goes first.
 - **Licences come from the package**: `modelLicences()` returns each model's name, licence and text for the `/licenses/` page.
 - **Loud failures**: every error is a `PictureModelsError` with a `code` an app can show a message for, and an event name for the logs.
 
@@ -45,8 +46,9 @@ export function modelLicences(): readonly { model: string; licence: string; text
 
 export class PictureModelsError extends Error {
   // 'download-failed': something couldn't be fetched, so going online helps. 'failed': the job itself broke.
+  // 'out-of-memory': the picture was too much, so a smaller one helps. 'no-room-for-model': the model was, whatever the picture.
   // 'cancelled': the job's own signal was aborted, or its selection was closed; never an AbortError of the browser's.
-  code: 'download-failed' | 'failed' | 'out-of-memory' | 'picture-too-small' | 'empty-mask' | 'cancelled';
+  code: 'download-failed' | 'failed' | 'out-of-memory' | 'no-room-for-model' | 'picture-too-small' | 'empty-mask' | 'cancelled';
 }
 ```
 
@@ -70,6 +72,15 @@ Two phones with 4 GB could not run the model as published. An iPhone SE ends a p
 | Its memory after a picture | 2,131 MB | 457 MB |
 | A picture takes | 21–29 s | 23–36 s |
 | The masks of three pictures | | 0.001 of 255 apart on average, 1.1 at most |
+
+**What counts on a phone is the whole page, not the runtime** (2026-12-25). With the steps above, a real iPhone SE 3 still ended the page at its 1,536 MB with every picture: the runtime's own memory was right, but the browser took far more around it. So the whole web process was measured, in Safari's engine on Linux with a phone's settings and four threads, its highest point over a cut-out from opening the picture on:
+
+| The picture | WebGPU's runtime, all in one step | The processor's runtime, the picture after the model |
+|---|---|---|
+| 1 megapixel | 1,108 MB | 769 MB |
+| 12 megapixels | 1,271 MB | 863 MB |
+
+The cut-outs of both ways were the same to the byte.
 
 The steps name each weight's place in the model's own file, so another revision of the model needs them made again, as the head of the script says. It prints the SHA-256 of the model's file and of what it made; the worker's test expects both.
 

@@ -146,7 +146,7 @@ One word differs on purpose: Photo says **Download**, since a browser puts the f
 | **Done** | The result in place, a step in the history, Download as the main button | The next step is visible |
 | **Error** | In the panel where it happened, in words: the cause, then the fix, with a button when there is one. The picture and earlier edits stay | Pixlr: "This tool only works with image layers" |
 
-Words to start from: "Photo can't open this kind of file. Try PNG, JPG, WebP, AVIF, GIF, BMP or PSD." · "Removing a background needs one download first (98.5 MB). Connect to the internet and try again." · "This picture is too large for this browser's memory. Make it smaller, then try again." with **Resize**.
+Words to start from: "Photo can't open this kind of file. Try PNG, JPG, WebP, AVIF, GIF, BMP or PSD." · "Removing a background needs one download first (98.5 MB). Connect to the internet and try again." · "This picture is too large for this browser's memory. Make it smaller, then try again." with **Resize** · where the model itself finds no room, so that no smaller picture helps: "This browser has too little memory left to remove the background. Close other tabs and try again, or use a device with more memory." · at the start of a page whose tab was stopped in the middle of a job, as phones do: "The editor was stopped while it worked, most likely because this browser's memory was full. Open your picture again. If that happens twice, try a smaller picture or a device with more memory." (`src/shell/stopped.ts`)
 
 ## 9. First use
 

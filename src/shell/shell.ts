@@ -11,6 +11,7 @@ import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
 import { pickLayout, startScreen, type ShellLayout } from './layout';
 import { openPageSheet } from './page-sheet';
+import { noteWork, wasStoppedAtWork } from './stopped';
 import {
   applySettings,
   loadSettings,
@@ -775,6 +776,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     const busy = editor.busy();
     busyLine.textContent = busy ?? '';
     busyLine.dataset.busy = busy ? 'true' : 'false';
+    noteWork(busy !== null);
 
     const viewBackdrop = editor.backdrop();
     if (viewBackdrop.kind === 'colour') {
@@ -1015,6 +1017,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   window.addEventListener('beforeunload', (event) => {
     if (editor.isUnsaved()) event.preventDefault();
   }, { signal });
+  window.addEventListener('pagehide', () => noteWork(false), { signal });
   // Safari doesn't heed overscroll-behavior for a trackpad's Back (WebKit bug 240183), so with a picture open no sideways
   // swipe reaches the browser, from the panel or a dialog either. The tool bar, wider than a phone, is scrolled here.
   window.addEventListener('wheel', (event) => {
@@ -1227,9 +1230,13 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
   watchDensity();
 
+  const wasStopped = wasStoppedAtWork(); // before the first sync, which takes the note away
   syncStartScreen();
   syncSettingsMenu();
   syncEditorState();
+  if (wasStopped) {
+    showError(`The editor was stopped while it worked, most likely because this ${pictureWord('browser')}'s memory was full. Open your picture again. If that happens twice, try a smaller picture or a device with more memory.`);
+  }
 
   return {
     openPicture(arriving) {
