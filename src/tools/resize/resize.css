@@ -27,7 +27,7 @@
 .resize-field:focus-within { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
 .resize-field[data-invalid='true'] { border-color: var(--wrong); }
 .resize-field input {
-  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink);
+  flex: 1; min-width: 5ch; height: 100%; padding: 0; border: 0; background: transparent; color: var(--ink);
   font: 400 var(--size-14) / 1.5 var(--font); font-variant-numeric: tabular-nums; outline: none;
 }
 .resize-unit { flex-shrink: 0; color: var(--muted); font-size: var(--size-14); user-select: none; }
@@ -76,8 +76,9 @@
 .shell:is([data-layout='narrow'], [data-layout='sideways-phone']) .resize-row > [data-field] { flex: 1 0 7rem; min-width: 0; }
 .shell:is([data-layout='narrow'], [data-layout='sideways-phone']) .resize-segmented { gap: 0; padding: 0; }
 .shell:is([data-layout='narrow'], [data-layout='sideways-phone']) .resize-segment { padding-inline: var(--space-4); }
-/* Sideways the panel is narrow: five digits and the unit still fit. */
-.shell[data-layout='sideways-phone'] .resize-row > [data-field] { flex-basis: 5rem; }
+/* Sideways the panel is narrow: five digits and the unit still fit, and with larger letters, which `ch` measures, each
+   size takes a line of its own. */
+.shell[data-layout='sideways-phone'] .resize-row > [data-field] { flex-basis: max(5rem, 6.6ch + 1.375rem); }
 .shell[data-layout='sideways-phone'] .resize-field { padding-inline: var(--space-8); gap: var(--space-4); }
 /* Its numbers matter more than the picture: at the largest interface size a small phone gives them more than half. */
 .shell[data-layout='narrow'] .shell-panel:has(.resize-panel) { max-height: max(33dvh, min(18.5rem, 60dvh)); }

@@ -14,23 +14,25 @@
 .shell[data-layout='narrow'] .tool-foot { padding-block-end: 0; }
 .tool-buttons { display: flex; align-items: center; gap: var(--space-8); }
 .tool-buttons .button-main { flex: 1; min-height: var(--height-main); }
+.tool-panel .button { white-space: normal; } /* a label too long for a narrow panel takes a second line */
 
-.tool-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-8); }
+/* An Android phone's larger letters grow `ch` and no length in rem: what has to hold words or digits is measured in both. */
+.tool-slider { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-8); }
 .tool-slider:has(:disabled) { opacity: 0.45; }
-.tool-slider-name { font-weight: 500; }
+.tool-slider-name { flex: 1 0 auto; font-weight: 500; }
 .tool-number {
-  display: inline-flex; align-items: center; height: var(--height-small); padding-inline: var(--space-8);
+  display: inline-flex; flex: none; align-items: center; height: var(--height-small); padding-inline: var(--space-8);
   background: var(--page); border: 1px solid var(--field-edge); border-radius: var(--radius); color: var(--muted);
 }
 .tool-number:focus-within { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
 .tool-number input {
-  width: 2.5rem; height: 100%; padding: 0; border: 0; outline: none; background: transparent; appearance: textfield;
+  width: max(2.5rem, 4.25ch); height: 100%; padding: 0; border: 0; outline: none; background: transparent; appearance: textfield;
   color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; text-align: end;
 }
 .tool-number input::-webkit-inner-spin-button { appearance: none; margin: 0; }
 
 /* The thumb is 1.25rem wide, and its middle is what stands at the value. */
-.tool-track { position: relative; grid-column: 1 / -1; display: flex; align-items: center; height: var(--height-small); }
+.tool-track { position: relative; flex: 1 0 100%; min-width: 0; display: flex; align-items: center; height: var(--height-small); }
 .tool-track::before, .tool-fill { content: ''; position: absolute; height: var(--space-4); border-radius: var(--radius-pill); }
 .tool-track::before { inset-inline: 0; background: color-mix(in srgb, var(--ink) 20%, transparent); }
 .tool-fill {
@@ -49,10 +51,11 @@
 .tool-track input:focus-visible::-moz-range-thumb { outline: 0.125rem solid var(--accent-ink); outline-offset: 0.125rem; }
 
 /* An upright phone's panel has little height: each slider takes one line, its track between the name and the number, and
-   Auto stands beside the panel's title, left of its close button. The names' column grows with an Android phone's larger
-   letters, which a length in rem doesn't follow. */
-.shell[data-layout='narrow'] .tool-slider { grid-template-columns: minmax(5.5rem, max-content) minmax(0, 1fr) auto; }
-.shell[data-layout='narrow'] .tool-track { grid-area: 1 / 2; }
+   Auto stands beside the panel's title, left of its close button. Where larger letters would leave the track less than
+   3.5rem, the name takes the whole line and the track goes under it. */
+.shell[data-layout='narrow'] .tool-slider-name { flex: none; width: clamp(5.5rem, (13.5ch + 5.5rem - 100%) * 999, 100%); min-width: max-content; }
+.shell[data-layout='narrow'] .tool-track { flex: 1 1 2.5rem; order: 1; }
+.shell[data-layout='narrow'] .tool-slider .tool-number { order: 2; }
 .shell[data-layout='narrow'] .tool-settings { gap: var(--space-4); }
 .shell[data-layout='narrow'] .tool-auto { position: absolute; inset-block-start: var(--space-4); inset-inline-end: calc(var(--space-12) + var(--touch) + var(--space-8)); }
 
@@ -63,6 +66,7 @@
 .shell[data-layout='sideways-phone'] .tool-panel, .shell[data-layout='sideways-phone'] .tool-settings { flex: 1 0 auto; overflow-y: visible; }
 .shell[data-layout='sideways-phone'] .tool-foot { position: sticky; inset-block-end: 0; margin-block-end: calc(-1 * var(--space-12)); padding-block-end: max(var(--space-12), var(--inset-bottom)); background: var(--surface); }
 .shell[data-layout='sideways-phone'] .tool-buttons .button:not(.button-icon) { padding-inline: var(--space-8); }
+.shell[data-layout='sideways-phone'] .tool-foot > :is(.tool-error, .social-says) { max-height: 30dvh; overflow-y: auto; } /* the settings stay in reach over it */
 
 /* The changed picture, over the stage's own. */
 .tool-preview { position: absolute; inset: 0; display: block; width: 100%; height: 100%; background: var(--checks); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

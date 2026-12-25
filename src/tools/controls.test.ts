@@ -92,8 +92,10 @@ it('takes its colours and sizes from the tokens', () => {
   // Clear of a tablet's home bar, once: the tools row under a phone's panel clears it already.
   expect(css).toMatch(/\.tool-foot \{[^}]*padding-block: var\(--space-12\) var\(--inset-bottom\);/);
   expect(css).toContain("[data-layout='narrow'] .tool-foot { padding-block-end: 0; }");
-  // Larger letters never run into the track.
-  expect(css).toMatch(/\[data-layout='narrow'\] \.tool-slider \{ grid-template-columns: minmax\([\d.]+rem, max-content\)/);
+  // Larger letters never run into the track or the number, and the number's box grows with its digits.
+  expect(css).toMatch(/\.tool-slider \{ display: flex; flex-wrap: wrap;/);
+  expect(css).toMatch(/\[data-layout='narrow'\] \.tool-slider-name \{[^}]*min-width: max-content;/);
+  expect(css).toMatch(/\.tool-number input \{\s*width: max\([\d.]+rem, [\d.]+ch\);/);
   // The focus ring goes round the thumb, one rule per browser: each drops a list with a name it doesn't know.
   for (const thumb of ['-webkit-slider-thumb', '-moz-range-thumb']) {
     expect(css).toMatch(new RegExp(`\\}\\s*\\.tool-track input:focus-visible::${thumb} \\{ outline: 0`));

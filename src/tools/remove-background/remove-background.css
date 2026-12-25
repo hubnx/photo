@@ -24,22 +24,23 @@
   line-height: 1.5;
 }
 
-/* 4-way segmented choice for edge-checking backdrop (§5: all visible, one press); on two lines where the four words don't fit. */
+/* 4-way segmented choice for edge-checking backdrop (§5: all visible, one press): four in a row, or two by two where the
+   longest word, 6ch wide, doesn't fit four times. `ch` grows with an Android phone's larger letters, a length in rem doesn't. */
 .rb-segmented {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25% - var(--space-4), (24ch + 3 * var(--space-4) - 100%) * 999, 50% - var(--space-4)), 1fr));
   gap: var(--space-4);
   padding: var(--space-4);
   background: var(--surface-2);
   border-radius: var(--radius);
+  font-size: var(--size-14);
 }
 
 .rb-segment {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1 0 calc(25% - var(--space-4));
-  min-width: max-content;
+  min-width: 0;
   min-height: var(--height-small);
   padding: 0 var(--space-4);
   border: 0;

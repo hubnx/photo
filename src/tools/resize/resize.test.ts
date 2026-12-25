@@ -129,7 +129,7 @@ describe('resize rendering, registration, and CSS tokens', () => {
   it('has room for the height beside the width on the smallest sideways phone, at every interface size', () => {
     const shellCss = readFileSync(new URL('../../shell/shell.css', import.meta.url), 'utf8');
     const [, vw, least] = /\[data-layout='sideways-phone'\] \.shell-panel \{\s*width: min\(var\(--panel\), max\((\d+)vw, ([\d.]+)rem\)\)/.exec(shellCss)!.map(Number);
-    const [, field] = /\[data-layout='sideways-phone'\] \.resize-row > \[data-field\] \{ flex-basis: ([\d.]+)rem/.exec(resizeCss)!.map(Number);
+    const [, field] = /\[data-layout='sideways-phone'\] \.resize-row > \[data-field\] \{ flex-basis: max\(([\d.]+)rem, /.exec(resizeCss)!.map(Number);
     for (const percent of [100, ...[...tokensCss.matchAll(/data-size='\w+'\] \{ font-size: (\d+)%/g)].map((m) => Number(m[1]))]) {
       const rem = 16 * percent / 100;
       const inside = Math.max(560 * vw! / 100, least! * rem) - 2 * rem - 1; // the body's padding on both sides and the panel's edge

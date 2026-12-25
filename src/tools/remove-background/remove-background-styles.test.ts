@@ -47,8 +47,9 @@ describe('remove-background.css design token hygiene', () => {
 
   it('sizes messages and segments at 14 px', () => {
     expect(rule('.rb-segment')).toContain('400 var(--size-14)');
-    expect(rule('.rb-segment')).toContain('min-width: max-content'); // its word never runs into the next one
-    expect(rule('.rb-segmented')).toContain('flex-wrap: wrap');
+    // Its columns are measured in the same letters: the longest word never runs into the next one.
+    expect(rule('.rb-segmented')).toContain('font-size: var(--size-14)');
+    expect(rule('.rb-segmented')).toMatch(/grid-template-columns: repeat\(auto-fit, minmax\(clamp\(25%[^;]*24ch/);
     expect(rule('.rb-progress-text')).toContain('font-size: var(--size-14)');
     expect(rule('.rb-status')).toContain('font-size: var(--size-14)');
     expect(rule(".shell[data-layout='sideways-phone'] .rb-segment")).not.toContain('font-size');
