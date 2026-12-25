@@ -23,6 +23,7 @@ export const FOOTER_LINKS = [
 export function buildInputs(rootDir: string): Record<string, string> {
   return Object.fromEntries([
     ['main', resolve(rootDir, 'index.html')],
+    ['not-found', resolve(rootDir, '404.html')], // what the host answers with at an address without a page
     ...SITE_PAGES.map((page) => [page.key, resolve(rootDir, page.html)]),
   ]);
 }

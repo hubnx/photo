@@ -81,12 +81,22 @@ it("says what TestFlight tells us on the website alone: the app's sheet leaves s
   expect(about[0]).toMatch(/^\s*<p class="site-only">.*<\/p>$/);
 });
 
+it('leads from an address without a page back to the editor, and stays out of searches', () => {
+  const html = read('../../404.html');
+  expect(html).toContain('<a href="/">Open the photo editor</a>');
+  expect(html).toContain('<meta name="robots" content="noindex" />');
+  expect(buildSitemap()).not.toContain('404');
+  // It is shown at any depth, and the site's content policy takes no style or script written into a page.
+  expect(html).not.toMatch(/(href|src)="(?!\/)/);
+  expect(html).not.toMatch(/<style|<script| style=/);
+});
+
 describe('Vite multi-page build inputs', () => {
-  it('includes index.html and all four site pages in build.rollupOptions.input', () => {
+  it('includes index.html, the not-found page and all four site pages in build.rollupOptions.input', () => {
     const input = viteConfig.build?.rollupOptions?.input as Record<string, string> | undefined;
     expect(input).toBeDefined();
     const values = Object.values(input ?? {});
-    for (const file of ['index.html', ...SITE_PAGES.map((p) => p.html)]) {
+    for (const file of ['index.html', '404.html', ...SITE_PAGES.map((p) => p.html)]) {
       const match = values.find((entry) => entry.replace(/\\/g, '/').endsWith(`/${file}`));
       expect(match, `missing input for ${file}`).toBeDefined();
       expect(existsSync(match!)).toBe(true);
