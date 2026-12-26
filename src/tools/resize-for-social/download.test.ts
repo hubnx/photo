@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fakeElement } from '../../../tests/helpers/fake-element';
 import { count } from '../../core/count';
 import { createEditor } from '../../core/editor';
+import { remember } from '../../core/lost';
 import type { View } from '../../core/types';
 import { markModelDownloaded, resetRemoveBackgroundState } from '../remove-background/state';
 import { crops } from './archive';
@@ -76,6 +77,23 @@ it('counts nothing when the zip fails, and says so', async () => {
   expect(link.click).not.toHaveBeenCalled();
   expect(count).not.toHaveBeenCalled();
   expect([status.value, button.disabled]).toEqual(['Download failed. Try fewer sizes.', false]);
+});
+
+it('saves no empty sizes of a picture the browser has lost, and leaves the word to the shell', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { editor, status, button, download } = openPanel();
+  let isGone = false;
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() {
+      const data = new Uint8ClampedArray(33 * 32 * 4);
+      return { fillRect: () => { data[32 * 4 + 3] = 255; }, drawImage: () => { if (!isGone) data[3] = 255; }, getImageData: () => ({ data }) };
+    }
+  });
+  remember(editor.picture()!.bitmap);
+  vi.mocked(crops).mockImplementationOnce(async () => { isGone = true; return [new File(['png'], 'cat-square.png')]; });
+  await download();
+  expect(link.click).not.toHaveBeenCalled();
+  expect([status.value, button.disabled]).toEqual(['', false]);
 });
 
 it('shows and downloads centered crops at once, and fetches no model unasked', async () => {

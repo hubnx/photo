@@ -3,6 +3,7 @@ import { count } from '../core/count';
 import { phone, pictureWord } from '../core/phone';
 import { saveFile } from '../core/save-file';
 import { drawPicture } from '../core/draw';
+import { isLost } from '../core/lost';
 import type { CloseTool, Editor, EditorChange, Picture, Tool, View } from '../core/types';
 import { downloadName, exportPicture } from '../export/export';
 import { attachDropAndPaste, isQuestion, openFile, OpenError, type Accepted } from '../open/open';
@@ -11,6 +12,7 @@ import { createIcon } from './icon';
 import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard';
 import { keyboardTook, LAYOUT_BREAKPOINTS, pickLayout, startScreen, type ShellLayout } from './layout';
 import { openPageSheet } from './page-sheet';
+import { watchPicture } from './lost-picture';
 import { noteWork, wasStoppedAtWork } from './stopped';
 import {
   applySettings,
@@ -630,6 +632,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   // True while a question waits, with Open anyway as its answer. Plain messages come and go beside it.
   let asks = false;
+  /** One about the picture on the stage goes with it, and no other does. */
+  let isAboutPicture = false;
   // Where messages show: on the start card, then over the picture.
   let messageBox: HTMLElement | null = null;
 
@@ -645,13 +649,23 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     clearMessage();
   }
 
+  function answerButton(label: string, onPress: () => void): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'button button-secondary';
+    button.textContent = label;
+    button.addEventListener('click', onPress);
+    return button;
+  }
+
   /** Shows a message; one with a button is a question. */
-  function showError(message: string, button?: HTMLButtonElement): void {
+  function showError(message: string, button?: HTMLButtonElement, aboutPicture = false): void {
     const text = document.createElement('span');
     text.textContent = message;
     if (button) {
       text.append(' ', button);
       asks = true;
+      isAboutPicture = aboutPicture;
     }
     (button ? errorQuestion : errorMessage).replaceChildren(text);
     const box = editor.picture() ? errorBanner : startError;
@@ -797,7 +811,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       // A plain message goes once the picture changes; progress and backdrop changes leave it. A question stays until
       // it is answered or another picture opens, so a job finishing can't take Open anyway away.
       const pictureChanged = change !== 'busy' && change !== 'backdrop';
-      if (change === 'open') clearError();
+      if (change === 'open' || (pictureChanged && isAboutPicture)) clearError();
       else if (pictureChanged) clearMessage();
       fileName.textContent = picture.name;
       fileName.hidden = false;
@@ -829,12 +843,21 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     updateDownloadButton();
   }
 
+  /**
+   * Makes a change that the open tool still holds; false when there is no room for it. Never on a picture that is lost: nothing would
+   * come of it, and Redo may still hold one that shows.
+   */
+  const finishChange = () => {
+    const bitmap = activeCleanup?.finish && editor.picture()?.bitmap;
+    return bitmap && isLost(bitmap) ? undefined : activeCleanup?.finish?.();
+  };
+
   function closeActiveTool(): void {
     if (activeCleanup) {
       try {
         // A change that waits is made: Undo takes it back in one press; lost, it would have to be set again. When there
         // is no room for it the tool closes all the same: the way out is Resize, another tool.
-        if (activeCleanup.finish?.() === false) {
+        if (finishChange() === false) {
           showError(`This picture is too large for this ${pictureWord('browser')}, so ${activeTool?.name} wasn't applied. Resize it first, then try again.`);
         }
         activeCleanup();
@@ -899,8 +922,11 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     fileInput.click();
   }
 
-  /** The picture as it shows, with a change that the open tool hasn't made yet; null without one, or when that fails. */
-  const finishedPicture = () => (activeCleanup?.finish?.() === false ? null : editor.picture());
+  /** The picture as it shows, with a change that the open tool hasn't made yet; null without one, when that fails, and when it is lost. */
+  const finishedPicture = () => {
+    const picture = finishChange() === false ? null : editor.picture();
+    return picture && !isLost(picture.bitmap) ? picture : null;
+  };
 
   async function triggerDownload(): Promise<void> {
     if (isExporting) return;
@@ -920,7 +946,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
         if (saved && stillCurrent()) editor.markSaved(picture.bitmap);
       }
     } catch (error) {
-      if (!stillCurrent()) return;
+      if (!stillCurrent() || isLost(picture.bitmap)) return;
       console.error('shell.download_failed', error);
       showError(errorMessageOf(error, `Could not ${pictureWord('download')} this picture. Try again.`));
     } finally {
@@ -941,7 +967,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     } catch (error) {
       console.error('shell.copy_failed', error);
       // A large picture takes a while: another may be open by now, or this one copied again.
-      if (copy !== copies || editor.picture()?.bitmap !== picture.bitmap) return;
+      if (copy !== copies || editor.picture()?.bitmap !== picture.bitmap || isLost(picture.bitmap)) return;
       showError(`This ${pictureWord('browser')} wouldn't copy the picture. Use ${pictureWord('Download')} instead.`);
     }
   }
@@ -963,14 +989,17 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   function showOpenError(error: OpenError, file: File | Promise<File>, accepted: Accepted = {}) {
     if (error.code === 'heic') count('heic-note');
     if (!isQuestion(error)) return showError(error.message);
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'button button-secondary';
-    retry.textContent = 'Open anyway';
-    retry.addEventListener('click', () => openPicture(file, error.code === 'too-large'
+    showError(error.message.replace('downloaded', pictureWord('downloaded')), answerButton('Open anyway', () => openPicture(file, error.code === 'too-large'
       ? { ...accepted, tooLarge: true }
-      : { ...accepted, losing: editor.picture()?.bitmap }));
-    showError(error.message.replace('downloaded', pictureWord('downloaded')), retry);
+      : { ...accepted, losing: editor.picture()?.bitmap })));
+  }
+
+  function showLoss(): void {
+    console.warn('shell.picture_lost');
+    // Beside a question about another picture, which has its own answer, the words stand alone.
+    const file = asks && !isAboutPicture ? undefined : editor.picture()?.file;
+    showError(`This ${pictureWord('browser')} lost your picture, most likely because its memory was full.`, file && answerButton('Open the original',
+      () => openPicture(file, { losing: editor.picture()?.bitmap, tooLarge: true })), true);
   }
 
   const onFileChange = () => {
@@ -978,8 +1007,6 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     fileInput.value = '';
     if (file) void openPicture(file);
   };
-
-  const finishChange = () => { activeCleanup?.finish?.(); };
 
   async function openPicture(file: File | Promise<File>, accepted: Accepted = {}) {
     clearError(); // the last file's message or question is over
@@ -1224,6 +1251,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   const stopDropAndPaste = attachDropAndPaste(document.documentElement, editor, showOpenError, clearError, finishChange);
   const stopEditor = editor.onChange(syncEditorState);
+  watchPicture(editor, signal, showLoss);
 
   const panelObserver = new MutationObserver(() => updateDownloadButton());
   panelObserver.observe(panelBody, {

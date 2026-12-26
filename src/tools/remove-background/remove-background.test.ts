@@ -997,6 +997,36 @@ describe('a batch with pictures that fail', () => {
     expect(bitmaps.every((b) => b.closed)).toBe(true);
   });
 
+  it('leaves out a picture that the browser lost while it was cut out, and saves no empty file of it', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let lost: string[] = [];
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() {
+        const data = new Uint8ClampedArray(33 * 32 * 4);
+        return {
+          fillRect: () => { data[32 * 4 + 3] = 255; },
+          drawImage: ({ id }: FakeBitmap) => { if (!lost.includes(id)) data[3] = 255; },
+          getImageData: () => ({ data }),
+        };
+      }
+      convertToBlob = async ({ type }: { type: string }) => new Blob(['file'], { type });
+    });
+    mockedRemoveBackground.mockImplementation(async (picture, options) => {
+      const { id } = picture as unknown as FakeBitmap;
+      options?.onProgress?.(RUNNING);
+      // The model has read its pixels by the time the browser loses them, so the cut-out is an empty picture.
+      if (id === 'a.jpg') lost = [id, 'out of a.jpg'];
+      return { cutout: makeBitmap(`out of ${id}`), mask: makeMask() };
+    });
+    try {
+      const result = await runBatchRemoveBackground(files, createEditor(), { decodeFile: async (file) => makeBitmap(file.name) });
+      expect(result!.leftOut).toEqual(['a.jpg']);
+      expect(Object.keys(unzipSync(new Uint8Array(await result!.zipBlob.arrayBuffer())))).toEqual(['scan-no-background.png', 'c-no-background.png']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('stops at once when the model never arrived', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mockedRemoveBackground.mockRejectedValue(new PictureModelsError('download-failed', 'offline'));

@@ -11,6 +11,8 @@ export interface Picture {
   bitmap: ImageBitmap;
   /** The opened file's name, kept for downloads ("beach.jpg" → "beach-no-background.png"). */
   name: string;
+  /** The opened file itself, to open it again should the browser lose the picture. */
+  file?: File;
 }
 
 export type EditorChange = 'open' | 'commit' | 'undo' | 'redo' | 'busy' | 'backdrop';

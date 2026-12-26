@@ -22,7 +22,7 @@ export function createEditor(): Editor {
   return {
     picture() {
       const bitmap = current();
-      return opened && bitmap ? { bitmap, name: opened.name } : null;
+      return opened && bitmap ? { ...opened, bitmap } : null;
     },
     open(picture) {
       free(done);

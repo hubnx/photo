@@ -33,7 +33,7 @@ describe('opening pictures', () => {
     finish();
     await first;
     expect(bitmap.close).toHaveBeenCalledOnce();
-    expect(editor.picture()).toEqual({ name: heic.name, bitmap: edit });
+    expect(editor.picture()).toEqual({ name: heic.name, bitmap: edit, file: heic });
     expect(editor.undoName()).toBe('Rotate right');
   });
 
@@ -58,7 +58,7 @@ describe('opening pictures', () => {
     const editor = createEditor();
     await openFile(gif, editor);
     expect(decode).toHaveBeenCalledWith(gif);
-    expect(editor.picture()).toEqual({ bitmap, name: gif.name });
+    expect(editor.picture()).toEqual({ bitmap, name: gif.name, file: gif });
   });
 
   it('never passes unknown files to the browser, even on retry', async () => {

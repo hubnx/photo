@@ -101,6 +101,75 @@ it('says why the picture is gone when a phone stopped the page in the middle of 
   expect(() => second.editor.setBusy('Cutting out…')).not.toThrow();
 });
 
+it('neither downloads nor copies a picture the browser has lost, says so, and opens its file again when asked', async () => {
+  const { elements, createElement } = setupShellDom();
+  let isGone = false;
+  const decode = vi.fn(async () => { isGone = false; return makeBitmap(); });
+  vi.stubGlobal('createImageBitmap', decode);
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() {
+      const data = new Uint8ClampedArray(33 * 32 * 4);
+      return { fillRect: () => { data[32 * 4 + 3] = 255; }, drawImage: () => { if (!isGone) data[3] = 255; }, getImageData: () => ({ data }) };
+    }
+  });
+  const write = vi.fn();
+  vi.stubGlobal('navigator', { clipboard: { write } });
+  vi.stubGlobal('ClipboardItem', class {});
+  Object.assign(window, { getSelection: () => null });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const editor = createEditor();
+  const onDownload = vi.fn(async () => {});
+  const finish = vi.fn(() => true);
+  const light: Tool = { id: 'light', name: 'Light', icon: 'square', group: 'adjust', open: () => Object.assign(() => {}, { finish }) };
+  const shell = mountShell(createElement(), { editor, tools: [light], onDownload });
+  onTestFinished(() => { shell.destroy(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+  const input = elements.find((el) => (el as HTMLElement as HTMLInputElement).type === 'file')!;
+  const open = (name: string) => {
+    Object.assign(input, { files: [new File(['GIF89a', new Uint8Array([0x10, 0, 0x10, 0])], name)] });
+    input.dispatchEvent(new Event('change'));
+  };
+  open('dog.gif');
+  await vi.waitFor(() => expect(editor.picture()?.name).toBe('dog.gif'), { timeout: 10_000 });
+  const opened = editor.picture()!.bitmap;
+  const press = (key: string) => window.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key, ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }));
+  shell.selectTool('light');
+  press('s');
+  await vi.waitFor(() => expect(onDownload).toHaveBeenCalledOnce(), { timeout: 10_000 });
+  isGone = true;
+  const banner = elements.find((el) => el.className === 'shell-error')!;
+  for (const key of ['s', 'c']) {
+    press(key);
+    expect([banner.hidden, words(banner).trim()]).toEqual([false, 'This browser lost your picture, most likely because its memory was full. Open the original']);
+    elements.find((el) => el.getAttribute('aria-label') === 'Dismiss message')!.dispatchEvent(new Event('click'));
+    expect(banner.hidden).toBe(true);
+  }
+  shell.selectTool(null);
+  // Nor is a change that waited in a tool made on top of it, for that would take what Redo holds.
+  expect(finish).toHaveBeenCalledOnce();
+  expect([onDownload.mock.calls.length, write.mock.calls.length, decode.mock.calls.length, editor.picture()!.bitmap === opened]).toEqual([1, 0, 1, true]);
+
+  // A change on top of it is lost as well: opening the file again asks nothing. The message goes with the picture that it is about.
+  editor.commit('Brightness +20', makeBitmap());
+  press('s');
+  expect(banner.hidden).toBe(false);
+  editor.undo();
+  expect(banner.hidden).toBe(true);
+  editor.redo();
+  press('s');
+  elements.findLast((el) => el.textContent === 'Open the original')!.dispatchEvent(new Event('click'));
+  await vi.waitFor(() => expect([decode.mock.calls.length, editor.undoName(), banner.hidden]).toEqual([2, null, true]), { timeout: 10_000 });
+
+  // A question about another picture keeps its answer beside the words.
+  editor.commit('Brightness +20', makeBitmap());
+  open('cat.gif');
+  await vi.waitFor(() => expect(words(banner)).toContain('Open anyway'), { timeout: 10_000 });
+  isGone = true;
+  press('s');
+  expect(words(banner)).toContain('lost your picture');
+  expect(words(banner)).toContain('Open anyway');
+  expect(words(banner)).not.toContain('Open the original');
+});
+
 describe('Download stays primary until a tool action is available', () => {
   it('ignores a button in a hidden section even without checkVisibility', () => {
     const section = { hidden: true } as HTMLElement;

@@ -1,5 +1,6 @@
 import { createPopup, popupHead } from '@hubnx/web-parts/popup';
 import { count } from '../core/count';
+import { isLost } from '../core/lost';
 import { phone, pictureWord } from '../core/phone';
 import { saveFile, SAVED_WHERE } from '../core/save-file';
 import type { Editor } from '../core/types';
@@ -132,6 +133,7 @@ export function openDownloadDialog(editor: Editor) {
     } catch (cause) {
       if (!dialog.open) return;
       console.error('export.download_failed', cause);
+      if (isLost(bitmap)) return dialog.close(); // the shell says so
       error.textContent = `Could not ${pictureWord('download')} this picture. Try another format.`;
     } finally {
       form.inert = false;

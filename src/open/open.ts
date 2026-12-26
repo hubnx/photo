@@ -85,7 +85,7 @@ async function openFirst(
         bitmap.close();
         throw question;
       }
-      editor.open({ bitmap, name: file.name });
+      editor.open({ bitmap, name: file.name, file });
       return;
     }
 

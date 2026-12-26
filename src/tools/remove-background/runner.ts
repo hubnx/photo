@@ -3,6 +3,7 @@ import {
   type Mask,
   type Progress,
 } from '@hubnx/picture-models';
+import { remember } from '../../core/lost';
 import { phone } from '../../core/phone';
 import type { Editor } from '../../core/types';
 import { exportPicture } from '../../export/export';
@@ -237,6 +238,7 @@ export async function runBatchRemoveBackground(
 
       try {
         const sourceBitmap = await decodeFile(file);
+        remember(sourceBitmap);
         try {
           if (signal?.aborted) {
             return null;
@@ -258,6 +260,7 @@ export async function runBatchRemoveBackground(
               return null;
             }
 
+            remember(result.cutout, sourceBitmap); // so that none is saved empty (exportPicture)
             const pngBlob = await encodePng(result.cutout);
             if (signal?.aborted) {
               return null;

@@ -1,5 +1,6 @@
 import { platformSizes, type PlatformId } from '@hubnx/web-parts/platform-sizes';
 import { count } from '../../core/count';
+import { isLost } from '../../core/lost';
 import { phone, pictureWord } from '../../core/phone';
 import { saveFile, SAVED_WHERE, savePictures } from '../../core/save-file';
 import type { Picture, Tool } from '../../core/types';
@@ -175,6 +176,7 @@ export const resizeForSocial: Tool = {
       try {
         files = await crops(picture, chosen.map(row => row.size), subject, signal);
         total = files.length;
+        if (isLost(picture.bitmap)) throw new Error('resize-for-social.picture_lost');
         const zip = phone ? null : await archive(files);
         if (signal.aborted) return;
         const saved = zip ? await saveFile(zip, 'platform-sizes.zip') : await savePictures(files, signal);
@@ -189,7 +191,7 @@ export const resizeForSocial: Tool = {
         for (const { input } of chosen.slice(0, done)) input.checked = false;
         status.value = done
           ? `Saved ${done} of ${total} pictures${SAVED_WHERE}. Make room on this phone, then save the rest.`
-          : `${action} failed. Try fewer sizes.`;
+          : isLost(picture.bitmap) ? found : `${action} failed. Try fewer sizes.`; // the shell says that it is lost
       }
       saving = null;
       update();

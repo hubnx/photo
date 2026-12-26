@@ -1,3 +1,5 @@
+import { isLost } from '../core/lost';
+
 export const formats = { png: 'PNG', jpeg: 'JPG', webp: 'WebP', psd: 'PSD' };
 export type ExportFormat = keyof typeof formats;
 export const defaultQuality = 90;
@@ -46,6 +48,7 @@ export async function exportPicture(bitmap: ImageBitmap, options: ExportOptions)
     const { writePsd } = await import('ag-psd');
     const { width, height } = canvas;
     const imageData = context.getImageData(0, 0, width, height);
+    if (isLost(bitmap)) throw new Error('export.picture_lost');
     // Photo reopens the composite. Layer editors need the same pixels in the named layer,
     // whose name has one length byte (255 at most), so it keeps 60 characters.
     const bytes = writePsd({ width, height, imageData, children: [{ name: Array.from(options.name).slice(0, 60).join(''), imageData }] });
@@ -53,6 +56,8 @@ export async function exportPicture(bitmap: ImageBitmap, options: ExportOptions)
   }
   const type = `image/${options.format}`;
   const blob = await canvas.convertToBlob({ type, quality: options.quality ?? defaultQuality / 100 });
+  // Asked last, since the browser may lose it at any moment until here.
+  if (isLost(bitmap)) throw new Error('export.picture_lost');
   // Browsers without a WebP encoder silently fall back to PNG.
   if (blob.type !== type) throw new Error(`export.unsupported_format: ${type}`);
   return blob;

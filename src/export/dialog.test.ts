@@ -77,6 +77,16 @@ it('counts nothing when the download fails, keeps the changes unsaved, and says 
   expect(dialog.open).toBe(true);
 });
 
+it('closes when the browser has lost the picture, which the editor says under it', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(URL, 'createObjectURL').mockImplementation(() => { throw new Error('export.picture_lost'); });
+  const { dialog, editor, error, send } = openDialog();
+  const asked = vi.spyOn(await import('../core/lost'), 'isLost').mockReturnValue(true);
+  await send();
+  expect(asked).toHaveBeenCalledWith(editor.picture()!.bitmap);
+  expect([dialog.open, error.textContent, editor.isUnsaved()]).toEqual([false, '', true]);
+});
+
 it('says on Android where the picture went, since the phone shows nothing, and hands it on', async () => {
   vi.resetModules();
   vi.stubGlobal('document', { documentElement: { dataset: { phone: 'android' } } });

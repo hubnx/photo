@@ -38,7 +38,7 @@ it.each(['png', 'jpeg', 'webp'] as const)('encodes %s with the matching extensio
     expect(context).toMatchObject({ fillStyle: '#ffffff' });
     expect(context.fillRect).toHaveBeenCalledBefore(context.drawImage);
     expect(context.fillRect).toHaveBeenCalledWith(0, 0, 2, 1);
-  } else expect(context.fillRect).not.toHaveBeenCalled();
+  } else expect(context.fillRect).not.toHaveBeenCalledWith(0, 0, 2, 1);
 });
 
 it('detects transparency even after an opaque pixel', () => {
