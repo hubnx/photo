@@ -3,7 +3,7 @@
 
 export type AtStake = 'job' | 'changes' | null;
 
-/** Read at the start of a page: what the one before it had at stake when it was stopped. A page that is left takes its note away. */
+/** Read at the start of a page: what the one before it had at stake when it was stopped. A page that is left for good takes its note away. */
 export const lostInStop = (): AtStake => (history.state as { atStake?: AtStake } | null)?.atStake ?? null;
 
 export function noteAtStake(atStake: AtStake): void {

@@ -109,6 +109,11 @@ it('says why the picture is gone when a phone stopped the page in the middle of 
   window.dispatchEvent(new Event('pagehide'));
   expect(start().said()).toBe('');
 
+  // Left, and kept by the browser for Back: it may still let go of the page, changes and all.
+  third.editor.commit('Upscaled 4×', makeBitmap());
+  window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }));
+  expect(start().said()).toContain('Unsaved changes are gone.');
+
   // The job goes on where Safari takes no more notes for now.
   tab.replaceState.mockImplementationOnce(() => { throw new DOMException('too many', 'SecurityError'); });
   expect(() => second.editor.setBusy('Cutting out…')).not.toThrow();
@@ -152,7 +157,7 @@ it('neither downloads nor copies a picture the browser has lost, says so, and op
   const banner = elements.find((el) => el.className === 'shell-error')!;
   for (const key of ['s', 'c']) {
     press(key);
-    expect([banner.hidden, words(banner).trim()]).toEqual([false, "The open picture was lost, most likely because this browser's memory was full. The original is safe, but unsaved changes are gone. Open the original"]);
+    expect([banner.hidden, words(banner).trim()]).toEqual([false, "The open picture was lost, most likely because this browser's memory was full. The original is safe. Open the original"]);
     elements.find((el) => el.getAttribute('aria-label') === 'Dismiss message')!.dispatchEvent(new Event('click'));
     expect(banner.hidden).toBe(true);
   }
@@ -164,7 +169,7 @@ it('neither downloads nor copies a picture the browser has lost, says so, and op
   // A change on top of it is lost as well: opening the file again asks nothing. The message goes with the picture that it is about.
   editor.commit('Brightness +20', makeBitmap());
   press('s');
-  expect(banner.hidden).toBe(false);
+  expect([banner.hidden, words(banner)]).toEqual([false, expect.stringContaining('The original is safe, but unsaved changes are gone.')]);
   editor.undo();
   expect(banner.hidden).toBe(true);
   editor.redo();
@@ -678,14 +683,18 @@ it('drops the large-picture question when another picture is opened directly', a
   onTestFinished(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const { elements, editor, shell, banner } = mountWithPicture();
-  // The styles make room for the question by asking whether this holds anything.
   const question = elements.find((el) => el.className === 'shell-question')!;
+  // The styles make room for the question by this.
+  const { dataset } = elements.find((el) => el.className === 'shell')!;
+  expect(dataset.asks).toBeUndefined();
 
   dropTooLarge();
   await vi.waitFor(() => expect(words(question)).toContain('60 megapixels'), { timeout: 10_000 });
+  expect(dataset.asks).toBe('true');
   editor.open({ bitmap: makeBitmap(), name: 'second.png' });
   expect(banner.hidden).toBe(true);
   expect(question).toHaveProperty('childrenList', []);
+  expect(dataset.asks).toBeUndefined();
 
   shell.destroy();
 });

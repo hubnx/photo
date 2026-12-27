@@ -68,8 +68,16 @@ describe('shell.css design token hygiene', () => {
 
   it('keeps the tools of a phone off each other, and gives a question the whole room', () => {
     expect(styles(".shell[data-layout='narrow'] .shell-rail-group")).toMatch(/flex-shrink:\s*0/);
-    const [, gone] = /\.shell:is\(\[data-layout='narrow'\], \[data-layout='sideways-phone'\]\):has\(\.shell-question:not\(:empty\)\) :is\(([^{]*)\) \{\s*display: none;\s*\}/.exec(cleanShell)!;
+    const [, gone] = /\.shell\[data-asks\]:is\(\[data-layout='narrow'\], \[data-layout='sideways-phone'\]\) :is\(([^{]*)\) \{\s*display: none;\s*\}/.exec(cleanShell)!;
     expect(gone!.split(', ')).toEqual(['.shell-panel', '.shell-start > :not(.shell-start-error)', '.shell-stage > .shell-open-button']);
+    expect(styles('.shell[data-asks] .shell-viewport')).toMatch(/min-height:\s*25%/);
+  });
+
+  // Safari on an iPhone kept the settings beside a question, and its answer out of view, when the words came into a box that stood already.
+  it('never waits for :has() to notice that something is no longer empty', () => {
+    const files = globSync('{src,packages}/**/*.css', { exclude: ['**/node_modules/**'] });
+    expect(files).toContain('src/shell/shell.css');
+    for (const file of files) expect(stripComments(readFileSync(file, 'utf8')), file).not.toMatch(/:has\([^{]*:empty/);
   });
 
   it("lets the overlay's children take pointer events", () => {

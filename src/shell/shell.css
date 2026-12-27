@@ -618,22 +618,22 @@
   align-items: center;
 }
 
-:is(.shell-error, .shell-start-error):has(.shell-question:not(:empty)) > * {
+.shell[data-asks] :is(.shell-error, .shell-start-error) > * {
   margin-block: 0 auto;
 }
 
 /* As high as the first line, so the icon stands in its middle. */
-:is(.shell-error, .shell-start-error):has(.shell-question:not(:empty)) > svg {
+.shell[data-asks] :is(.shell-error, .shell-start-error) > svg {
   height: 1.5em;
 }
 
 /* A small screen has no room for a question beside the settings, or the start card's own words and button: they come back
    once it is answered or put away. Over a picture it may take more of the stage than a message, so its answer is in view. */
-.shell:is([data-layout='narrow'], [data-layout='sideways-phone']):has(.shell-question:not(:empty)) :is(.shell-panel, .shell-start > :not(.shell-start-error), .shell-stage > .shell-open-button) {
+.shell[data-asks]:is([data-layout='narrow'], [data-layout='sideways-phone']) :is(.shell-panel, .shell-start > :not(.shell-start-error), .shell-stage > .shell-open-button) {
   display: none;
 }
 
-.shell:has(.shell-question:not(:empty)) .shell-viewport {
+.shell[data-asks] .shell-viewport {
   min-height: 25%;
 }
 

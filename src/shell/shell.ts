@@ -632,6 +632,12 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   // True while a question waits, with Open anyway as its answer. Plain messages come and go beside it.
   let asks = false;
+  /** The styles give a question its room by this: Safari misses words that come into a box it has drawn when only :has() looks for them. */
+  function setAsks(waits: boolean): void {
+    asks = waits;
+    if (waits) root.dataset.asks = 'true';
+    else delete root.dataset.asks;
+  }
   /** One about the picture on the stage goes with it, and no other does. */
   let isAboutPicture = false;
   // Where messages show: on the start card, then over the picture.
@@ -645,7 +651,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
 
   function clearError(): void {
     errorQuestion.replaceChildren();
-    asks = false;
+    setAsks(false);
     clearMessage();
   }
 
@@ -664,7 +670,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     text.textContent = message;
     if (button) {
       text.append(' ', button);
-      asks = true;
+      setAsks(true);
       isAboutPicture = aboutPicture;
     }
     (button ? errorQuestion : errorMessage).replaceChildren(text);
@@ -998,7 +1004,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     console.warn('shell.picture_lost');
     // Beside a question about another picture, which has its own answer, the words stand alone.
     const file = asks && !isAboutPicture ? undefined : editor.picture()?.file;
-    showError(`The open picture was lost, most likely because this ${pictureWord('browser')}'s memory was full. The original is safe, but unsaved changes are gone.`, file && answerButton('Open the original',
+    const what = `The original is safe${editor.isUnsaved() ? ', but unsaved changes are gone' : ''}.`;
+    showError(`The open picture was lost, most likely because this ${pictureWord('browser')}'s memory was full. ${what}`, file && answerButton('Open the original',
       () => openPicture(file, { losing: editor.picture()?.bitmap, tooLarge: true })), true);
   }
 
@@ -1046,7 +1053,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   window.addEventListener('beforeunload', (event) => {
     if (editor.isUnsaved()) event.preventDefault();
   }, { signal });
-  window.addEventListener('pagehide', () => noteAtStake(null), { signal });
+  // Left for good. One that Back may still bring keeps its note, for the browser may let go of it before that.
+  window.addEventListener('pagehide', (event) => { if (!event.persisted) noteAtStake(null); }, { signal });
   // Safari doesn't heed overscroll-behavior for a trackpad's Back (WebKit bug 240183), so with a picture open no sideways
   // swipe reaches the browser, from the panel or a dialog either. The tool bar, wider than a phone, is scrolled here.
   window.addEventListener('wheel', (event) => {
