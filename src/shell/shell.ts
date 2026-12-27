@@ -13,7 +13,7 @@ import { isEditableTarget, isInteractiveTarget, matchShortcut } from './keyboard
 import { keyboardTook, LAYOUT_BREAKPOINTS, pickLayout, startScreen, type ShellLayout } from './layout';
 import { openPageSheet } from './page-sheet';
 import { watchPicture } from './lost-picture';
-import { noteWork, wasStoppedAtWork } from './stopped';
+import { lostInStop, noteAtStake } from './stopped';
 import {
   applySettings,
   loadSettings,
@@ -792,7 +792,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     const busy = editor.busy();
     busyLine.textContent = busy ?? '';
     busyLine.dataset.busy = busy ? 'true' : 'false';
-    noteWork(busy !== null);
+    noteAtStake(busy !== null ? 'job' : editor.isUnsaved() ? 'changes' : null);
 
     const viewBackdrop = editor.backdrop();
     if (viewBackdrop.kind === 'colour') {
@@ -998,7 +998,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     console.warn('shell.picture_lost');
     // Beside a question about another picture, which has its own answer, the words stand alone.
     const file = asks && !isAboutPicture ? undefined : editor.picture()?.file;
-    showError(`This ${pictureWord('browser')} lost your picture, most likely because its memory was full.`, file && answerButton('Open the original',
+    showError(`The open picture was lost, most likely because this ${pictureWord('browser')}'s memory was full. The original is safe, but unsaved changes are gone.`, file && answerButton('Open the original',
       () => openPicture(file, { losing: editor.picture()?.bitmap, tooLarge: true })), true);
   }
 
@@ -1046,7 +1046,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   window.addEventListener('beforeunload', (event) => {
     if (editor.isUnsaved()) event.preventDefault();
   }, { signal });
-  window.addEventListener('pagehide', () => noteWork(false), { signal });
+  window.addEventListener('pagehide', () => noteAtStake(null), { signal });
   // Safari doesn't heed overscroll-behavior for a trackpad's Back (WebKit bug 240183), so with a picture open no sideways
   // swipe reaches the browser, from the panel or a dialog either. The tool bar, wider than a phone, is scrolled here.
   window.addEventListener('wheel', (event) => {
@@ -1272,12 +1272,15 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   };
   watchDensity();
 
-  const wasStopped = wasStoppedAtWork(); // before the first sync, which takes the note away
+  const lost = lostInStop(); // before the first sync, which takes the note away
   syncStartScreen();
   syncSettingsMenu();
   syncEditorState();
-  if (wasStopped) {
-    showError(`The editor was stopped while it worked, most likely because this ${pictureWord('browser')}'s memory was full. Open your picture again. If that happens twice, try a smaller picture or a device with more memory.`);
+  if (lost) {
+    const why = `most likely because this ${pictureWord('browser')}'s memory was full.`;
+    showError(lost === 'job'
+      ? `The editor was stopped while it worked, ${why} Open your picture again. If that happens twice, try a smaller picture or a device with more memory.`
+      : `The editor was stopped, ${why} Unsaved changes are gone. Open your picture again.`);
   }
 
   return {

@@ -64,7 +64,7 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   shell.destroy();
 });
 
-it('says why the picture is gone when a phone stopped the page in the middle of a job, and only then', () => {
+it('says why the picture is gone when a phone stopped the page in the middle of a job or with unsaved changes, and only then', () => {
   // The tab's history entry, which outlives a stopped page.
   const tab = { state: null as unknown, replaceState: vi.fn((state: unknown) => { tab.state = state; }) };
   onTestFinished(() => { vi.unstubAllGlobals(); });
@@ -89,6 +89,19 @@ it('says why the picture is gone when a phone stopped the page in the middle of 
 
   second.editor.setBusy('Finding the subject…');
   second.editor.setBusy(null);
+  expect(start().said()).toBe('');
+
+  // Between two jobs too, for as long as the changes are nowhere else.
+  const third = start();
+  third.editor.open({ name: 'dog.jpg', bitmap: makeBitmap() });
+  expect(start().said()).toBe('');
+  third.editor.commit('Upscaled 4×', makeBitmap());
+  third.editor.setBusy('Finding the subject…');
+  third.editor.setBusy(null);
+  expect(start().said()).toBe("The editor was stopped, most likely because this browser's memory was full. Unsaved changes are gone. Open your picture again.");
+  third.editor.undo();
+  third.editor.redo();
+  third.editor.markSaved(third.editor.picture()!.bitmap);
   expect(start().said()).toBe('');
 
   // Left or reloaded by hand while it worked: whoever does that knows why.
@@ -139,7 +152,7 @@ it('neither downloads nor copies a picture the browser has lost, says so, and op
   const banner = elements.find((el) => el.className === 'shell-error')!;
   for (const key of ['s', 'c']) {
     press(key);
-    expect([banner.hidden, words(banner).trim()]).toEqual([false, 'This browser lost your picture, most likely because its memory was full. Open the original']);
+    expect([banner.hidden, words(banner).trim()]).toEqual([false, "The open picture was lost, most likely because this browser's memory was full. The original is safe, but unsaved changes are gone. Open the original"]);
     elements.find((el) => el.getAttribute('aria-label') === 'Dismiss message')!.dispatchEvent(new Event('click'));
     expect(banner.hidden).toBe(true);
   }
@@ -165,7 +178,7 @@ it('neither downloads nor copies a picture the browser has lost, says so, and op
   await vi.waitFor(() => expect(words(banner)).toContain('Open anyway'), { timeout: 10_000 });
   isGone = true;
   press('s');
-  expect(words(banner)).toContain('lost your picture');
+  expect(words(banner)).toContain('The open picture was lost');
   expect(words(banner)).toContain('Open anyway');
   expect(words(banner)).not.toContain('Open the original');
 });

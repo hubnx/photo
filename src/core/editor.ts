@@ -52,7 +52,10 @@ export function createEditor(): Editor {
       const bitmap = current();
       return bitmap !== null && !saved.has(bitmap);
     },
-    markSaved: (bitmap) => void saved.add(bitmap),
+    markSaved(bitmap) {
+      saved.add(bitmap);
+      changed('busy'); // the picture stays as it is, but leaving no longer loses it
+    },
     undo() {
       const step = done.pop();
       if (!step) return;
