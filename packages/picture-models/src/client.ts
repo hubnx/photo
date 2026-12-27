@@ -190,10 +190,17 @@ async function handlePhoneCall(
 }
 
 /** A touch screen stands for a device whose system ends a page that takes too much memory. An app whose phone runs the models is on one, with a mouse too. */
-const isPhone = (): boolean => phoneModelsLoader !== null || (globalThis.matchMedia?.('(pointer: coarse)').matches ?? false);
+const isPhone = (): boolean => phoneModelsLoader !== null || isIPhoneOrIPad() || (globalThis.matchMedia?.('(pointer: coarse)').matches ?? false);
 
-/** On a phone the background's model runs on the processor: with the graphics card's runtime the page took more than an iPhone with 4 GB allows. */
-const backendFor = (job: Job): Backend => (job === 'remove-background' && isPhone() ? 'wasm' : readPreferredBackend());
+/** In any browser, for all of them run on Apple's engine there. A Mac has no touch points. */
+const isIPhoneOrIPad = (): boolean => /^Apple/.test(globalThis.navigator?.vendor ?? '') && globalThis.navigator.maxTouchPoints > 1;
+
+/**
+ * On a phone the background's model runs on the processor: with the graphics card's runtime the page took more than an iPhone with 4 GB allows.
+ * On an iPhone or iPad every model does. A real iPhone SE 3 ended the page within seconds of one small upscale on the graphics card, whether
+ * its worker was ended or not, and did all of them on the processor, that one in 15 s instead of 5 (2026-12-27).
+ */
+const backendFor = (job: Job): Backend => (isIPhoneOrIPad() || (job === 'remove-background' && isPhone()) ? 'wasm' : readPreferredBackend());
 
 /** Nobody waits for the worker, and nothing in it is still needed. */
 const isIdle = (): boolean => pending.size === 0 && openSelections.size === 0;
@@ -479,7 +486,7 @@ export async function removeBackground(
   if (isPhone()) return removeBackgroundInSteps(picture, options);
 
   const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
-  const backend = readPreferredBackend();
+  const backend = backendFor('remove-background');
   const payload = await sendRequest(
     (requestId) => ({
       request: {
@@ -509,7 +516,7 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
   }
 
   const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
-  const backend = readPreferredBackend();
+  const backend = backendFor('select');
   const payload = await sendRequest(
     (requestId) => ({
       request: {
@@ -538,7 +545,7 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
         throw new PictureModelsError('empty-mask', 'picture-models.select: at least one point is required');
       }
 
-      const selectBackend = readPreferredBackend();
+      const selectBackend = backendFor('select');
       const result = await sendRequest((requestId) => ({
         request: {
           type: 'select',
@@ -592,7 +599,7 @@ export async function removeObject(
       { cause: error },
     );
   }
-  const backend = readPreferredBackend();
+  const backend = backendFor('remove-object');
   const payload = await sendRequest(
     (requestId) => ({
       request: {
@@ -628,7 +635,7 @@ export async function upscale(
   }
 
   const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
-  const backend = readPreferredBackend();
+  const backend = backendFor('upscale');
   const payload = await sendRequest(
     (requestId) => ({
       request: {

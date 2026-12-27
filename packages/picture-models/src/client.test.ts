@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { prepareSelection, preload, release, removeBackground, removeObject } from './client';
+import { prepareSelection, preload, release, removeBackground, removeObject, upscale } from './client';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 import { PictureModelsError } from './types';
 
@@ -234,6 +234,22 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     isPhone = false;
     await preload(['remove-background']);
     expect(workers().slice(2)).toEqual(['worker-wasm.ts, ended', 'worker-webgpu.ts']);
+  });
+
+  it.each([
+    ['an iPhone', 'Apple Computer, Inc.', 5, true, 'wasm'],
+    ['an iPad with a mouse', 'Apple Computer, Inc.', 5, false, 'wasm'],
+    ['a Mac', 'Apple Computer, Inc.', 0, false, 'webgpu'],
+    ['an Android phone', 'Google Inc.', 5, true, 'webgpu'],
+    ['a computer with a touch screen', 'Google Inc.', 10, false, 'webgpu'],
+  ])("upscales on %s with what its memory allows", async (_device, vendor, maxTouchPoints, coarse, backend) => {
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: coarse && query === '(pointer: coarse)' }));
+    vi.stubGlobal('navigator', { gpu: {}, vendor, maxTouchPoints });
+    void upscale(new FakeBitmap(200, 200) as unknown as ImageBitmap, { factor: 2 }).catch(() => {});
+    await vi.waitFor(() => { expect(FakeWorker.instances[0]?.posted[0]?.request).toMatchObject({ type: 'upscale', backend }); });
+    expect(FakeWorker.instances[0]!.url!.pathname).toMatch(new RegExp(`/worker-${backend}\\.ts$`));
+    FakeWorker.instances[0]!.emit({ type: 'error', requestId: requestIdOf(FakeWorker.instances[0]!), code: 'failed', message: 'over', isSpent: true });
   });
 
   it.each([
