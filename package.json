@@ -20,7 +20,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@hubnx/phone": "github:hubnx/web-parts#385ae9fef62415707c87d4fb4162b2a701038a0d&path:/phone",
+    "@hubnx/phone": "github:hubnx/web-parts#3e202d6b38e54c5d3f3a438a613ab3e8d3fad538&path:/phone",
     "eslint": "^10.17.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",

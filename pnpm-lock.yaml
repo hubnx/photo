@@ -37,8 +37,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.17.0)
       '@hubnx/phone':
-        specifier: github:hubnx/web-parts#385ae9fef62415707c87d4fb4162b2a701038a0d&path:/phone
-        version: https://codeload.github.com/hubnx/web-parts/tar.gz/385ae9fef62415707c87d4fb4162b2a701038a0d#path:/phone
+        specifier: github:hubnx/web-parts#3e202d6b38e54c5d3f3a438a613ab3e8d3fad538&path:/phone
+        version: https://codeload.github.com/hubnx/web-parts/tar.gz/3e202d6b38e54c5d3f3a438a613ab3e8d3fad538#path:/phone
       eslint:
         specifier: ^10.17.0
         version: 10.17.0
@@ -129,8 +129,8 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@hubnx/phone@https://codeload.github.com/hubnx/web-parts/tar.gz/385ae9fef62415707c87d4fb4162b2a701038a0d#path:/phone':
-    resolution: {gitHosted: true, integrity: sha512-8mbi59D7TSdmNS1CxatI8jFQWc1+bxe14KauBWMplpr2jWNyGi3BQJSopigxnKkFUs5PAZt5+AncJPH2srAW8Q==, path: /phone, tarball: https://codeload.github.com/hubnx/web-parts/tar.gz/385ae9fef62415707c87d4fb4162b2a701038a0d}
+  '@hubnx/phone@https://codeload.github.com/hubnx/web-parts/tar.gz/3e202d6b38e54c5d3f3a438a613ab3e8d3fad538#path:/phone':
+    resolution: {gitHosted: true, integrity: sha512-8rRCZ7XflGVI4UjGfXG118OqtqcHcBvWpkXSrrBK8AtaZ3SfZMVfM1IaWmW9ic9aw188HffoC0Dl25rdTqGGsQ==, path: /phone, tarball: https://codeload.github.com/hubnx/web-parts/tar.gz/3e202d6b38e54c5d3f3a438a613ab3e8d3fad538}
     version: 0.1.0
     hasBin: true
 
@@ -1471,7 +1471,7 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@hubnx/phone@https://codeload.github.com/hubnx/web-parts/tar.gz/385ae9fef62415707c87d4fb4162b2a701038a0d#path:/phone':
+  '@hubnx/phone@https://codeload.github.com/hubnx/web-parts/tar.gz/3e202d6b38e54c5d3f3a438a613ab3e8d3fad538#path:/phone':
     dependencies:
       '@capacitor/android': 8.7.1(@capacitor/core@8.7.1)
       '@capacitor/core': 8.7.1
