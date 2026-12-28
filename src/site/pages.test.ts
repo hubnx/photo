@@ -100,7 +100,7 @@ it('leads from an address without a page back to the editor, and stays out of se
 
 describe('Vite multi-page build inputs', () => {
   it('includes index.html, the not-found page and all four site pages in build.rollupOptions.input', () => {
-    const input = viteConfig.build?.rollupOptions?.input as Record<string, string> | undefined;
+    const input = viteConfig({ mode: 'production', command: 'build' }).build?.rollupOptions?.input as Record<string, string> | undefined;
     expect(input).toBeDefined();
     const values = Object.values(input ?? {});
     for (const file of ['index.html', '404.html', ...SITE_PAGES.map((p) => p.html)]) {

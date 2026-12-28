@@ -4,6 +4,7 @@ import { openOutboundLinksInNewTab } from '@hubnx/web-parts/external-links';
 import type { ExtraNotice, NoticesAtSource } from '@hubnx/web-parts/licenses';
 import { moreFromHubNexus } from '@hubnx/web-parts/more-from-hub-nexus';
 import type { ModelLicence } from '@hubnx/picture-models';
+import type { DownloadPage } from '../app-download.ts';
 
 export const SITE_URL = 'https://photo.hubnx.com';
 export const CONTACT_EMAIL = 'photo@hubnx.com';
@@ -15,16 +16,18 @@ export const SITE_PAGES = [
   { key: 'terms', path: '/terms/', label: 'Terms', html: 'terms/index.html' },
 ] as const;
 
-export const FOOTER_LINKS = [
-  ...SITE_PAGES.map(({ path, label }) => ({ href: path, label })),
+const pagesFor = (app: DownloadPage) => app ? [...SITE_PAGES, app] : SITE_PAGES;
+const footerLinks = (app?: DownloadPage) => [
+  ...pagesFor(app).map(({ path, label }) => ({ href: path, label })),
   { href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_EMAIL },
-] as const;
+];
+export const FOOTER_LINKS = footerLinks();
 
-export function buildInputs(rootDir: string): Record<string, string> {
+export function buildInputs(rootDir: string, app?: DownloadPage): Record<string, string> {
   return Object.fromEntries([
     ['main', resolve(rootDir, 'index.html')],
     ['not-found', resolve(rootDir, '404.html')], // what the host answers with at an address without a page
-    ...SITE_PAGES.map((page) => [page.key, resolve(rootDir, page.html)]),
+    ...pagesFor(app).map((page) => [page.key, resolve(rootDir, page.html)]),
   ]);
 }
 
@@ -39,14 +42,16 @@ export function renderHeader(): string {
   return '<header class="site-header"><div class="site-wrap"><a class="site-brand" href="/">hubnx Photo</a></div></header>';
 }
 
-export function renderFooter(currentPath?: string): string {
-  const links = FOOTER_LINKS.map(({ href, label }) =>
+export function renderFooter(currentPath?: string, items = FOOTER_LINKS): string {
+  const links = items.map(({ href, label }) =>
     `<a href="${href}"${currentPath && href === currentPath ? ' aria-current="page"' : ''}>${label}</a>`,
   ).join('');
   return `<footer class="site-footer"><div class="site-wrap"><nav aria-label="Site">${links}</nav></div></footer>`;
 }
 
-export function buildSitemap(siteUrl = SITE_URL, paths: readonly string[] = ['/', ...SITE_PAGES.map((p) => p.path)]): string {
+const sitemapPaths = (app?: DownloadPage) => ['/', ...pagesFor(app).map((page) => page.path)];
+
+export function buildSitemap(siteUrl = SITE_URL, paths: readonly string[] = sitemapPaths()): string {
   const urls = paths.map((path) => `  <url><loc>${new URL(path, siteUrl).href}</loc></url>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
@@ -77,8 +82,10 @@ export const AT_SOURCE_NOTICES: NoticesAtSource = {
   'guid-typescript': GUID_TYPESCRIPT_ISC,
 };
 
-export function sitePagesPlugin(): Plugin {
+export function sitePagesPlugin(app?: DownloadPage): Plugin {
   const moreCards = moreFromHubNexus({ self: 'photo' });
+  const links = footerLinks(app);
+  const startLink = app ? `<a class="shell-start-app" href="${app.path}" hidden>${app.line}</a>` : '';
   return {
     name: 'photo-site-pages',
     transformIndexHtml: {
@@ -86,8 +93,13 @@ export function sitePagesPlugin(): Plugin {
       handler(html, ctx) {
         const current = ctx.path.replace(/index\.html$/, '');
         const filled = html
+          .replace('<!--canonical-->', () => new URL(current, SITE_URL).href)
           .replace('<!--site-header-->', () => renderHeader())
-          .replace('<!--site-footer-->', () => renderFooter(current))
+          .replace('<!--site-footer-->', () => renderFooter(current, links))
+          .replace('<!--app-link-->', () => startLink)
+          .replaceAll('<!--app-phones-->', () => app?.phones ?? '')
+          .replace('<!--app-device-->', () => app?.device ?? '')
+          .replace('<!--app-downloads-->', () => app?.downloads ?? '')
           .replace('<!--more-from-hub-nexus-->', () => moreCards);
         return {
           html: openOutboundLinksInNewTab(filled, SITE_URL),
@@ -96,7 +108,7 @@ export function sitePagesPlugin(): Plugin {
       },
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemap() });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemap(SITE_URL, sitemapPaths(app)) });
     },
   };
 }

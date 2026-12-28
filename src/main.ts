@@ -22,7 +22,8 @@ if (phone === 'android') {
     return models;
   });
 }
-const shell = mountShell(app, { editor, tools, onDownload: () => openDownloadDialog(editor) });
+const appLink = app.querySelector<HTMLAnchorElement>('.shell-start-app');
+const shell = mountShell(app, { editor, tools, appLink, onDownload: () => openDownloadDialog(editor) });
 // A picture that another app hands to this one.
 if (phone) void import('@hubnx/phone').then(({ onOpened }) => onOpened((picture) => void shell.openPicture(picture)));
 

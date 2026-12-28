@@ -551,6 +551,16 @@
   font-size: var(--size-12);
 }
 
+.shell-start .shell-start-app {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--accent-ink);
+  text-underline-offset: 0.15em;
+}
+
 .shell-start-error {
   display: inline-flex;
   align-items: center;

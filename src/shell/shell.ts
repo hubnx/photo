@@ -36,6 +36,7 @@ export type { Point, Size, ViewState } from './view';
 export interface ShellOptions {
   editor: Editor;
   tools: readonly Tool[];
+  appLink?: HTMLAnchorElement | null;
   /** Optional download override; `src/export/` replaces the default PNG save with its dialog. */
   onDownload?: (picture: Picture) => void | Promise<void>;
   storage?: StorageLike | null;
@@ -99,7 +100,7 @@ function menuSeparator(): HTMLHRElement {
 
 /** Mounts the hubnx Photo shell into container and wires it to the editor and tool list. */
 export function mountShell(container: HTMLElement, options: ShellOptions): ShellHandle {
-  const { editor, tools, storage } = options;
+  const { editor, tools, storage, appLink } = options;
 
   let settings: ShellSettings = loadSettings(storage);
   applySettings(settings, document.documentElement);
@@ -497,6 +498,16 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   startError.hidden = true;
 
   startCard.append(startError, startIcon, startTitle, openButton, startHint, startPrivacy); // what just happened comes first
+  if (appLink && !phone) {
+    const touch = window.matchMedia('(pointer: coarse) and (hover: none)');
+    const syncLink = () => {
+      if (!touch.matches && document.activeElement === appLink) openButton.focus();
+      appLink.hidden = !touch.matches;
+    };
+    startCard.append(appLink);
+    syncLink();
+    touch.addEventListener('change', syncLink, { signal });
+  }
 
   // Picture viewport
   const viewport = document.createElement('div');
@@ -821,6 +832,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
       else if (pictureChanged) clearMessage();
       fileName.textContent = picture.name;
       fileName.hidden = false;
+      if (appLink && document.activeElement === appLink) openAnotherButton.focus();
       startCard.hidden = true;
       viewport.hidden = false;
       if (pictureChanged) redraw();

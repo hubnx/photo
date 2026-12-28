@@ -259,6 +259,27 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
 const makeBitmap = (width = 400, height = 300) =>
   ({ width, height, close() {} } as unknown as ImageBitmap);
 
+it('keeps the app link on the touch start card alone, even when the pointer changes', () => {
+  const { elements, createElement, win } = setupShellDom();
+  const touch = Object.assign(new EventTarget(), { matches: true });
+  Object.assign(win, { matchMedia: (query: string) => query === '(pointer: coarse) and (hover: none)' ? touch : new EventTarget() });
+  const editor = createEditor();
+  const appLink = document.createElement('a');
+  const shell = mountShell(createElement(), { editor, tools: [], appLink });
+  onTestFinished(() => { shell.destroy(); vi.unstubAllGlobals(); });
+  const card = elements.find(el => el.className === 'shell-start')!;
+  expect(card.childrenList.at(-1)).toBe(appLink);
+  expect([card.hidden, appLink.hidden]).toEqual([false, false]);
+  touch.matches = false;
+  touch.dispatchEvent(new Event('change'));
+  expect(appLink.hidden).toBe(true);
+  touch.matches = true;
+  touch.dispatchEvent(new Event('change'));
+  expect(appLink.hidden).toBe(false);
+  editor.open({ bitmap: makeBitmap(), name: 'cat.jpg' });
+  expect(card.hidden).toBe(true);
+});
+
 /** All the words an element shows, its children's included. */
 const words = (node: unknown): string => {
   if (typeof node === 'string') return node;

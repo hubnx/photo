@@ -26,6 +26,8 @@ a { color: var(--accent-ink); text-underline-offset: 0.15em; }
 .site-footer { border-top: 1px solid var(--line); padding-block: var(--space-16); font-size: var(--size-14); }
 .site-footer nav { display: flex; flex-wrap: wrap; gap: 0 var(--space-24); }
 .site-footer a { display: inline-flex; align-items: center; min-height: var(--touch); color: var(--muted); text-decoration: none; }
+/* Share the gap between neighbours so even “App” has a full touch target. */
+.site-footer a { padding-inline: var(--space-12); margin-inline: calc(-1 * var(--space-12)); }
 .site-footer a:hover, .site-footer a[aria-current='page'] { color: var(--ink); }
 .site-footer a[aria-current='page'] { font-weight: 500; }
 

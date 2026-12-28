@@ -9,6 +9,8 @@ export function buildPrecache(files: Record<string, string | Uint8Array>) {
   const paths: string[] = [];
   const lazy: string[] = [];
   for (const name of names) {
+    // The store links need a connection. Leave this page and its own assets off the first visit.
+    if (name.startsWith('app/') || name.startsWith('assets/app-')) continue;
     hash.update(name).update(files[name]!);
     if (name === 'sw.js') continue;
     const list = name.endsWith('.wasm') ? lazy : paths;

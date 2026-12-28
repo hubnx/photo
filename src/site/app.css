@@ -1,0 +1,14 @@
+@import '../shell/shell.css';
+
+.site-main { overflow-wrap: anywhere; }
+.app-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-16);
+  max-width: 44rem;
+  margin-block: var(--space-24) var(--space-16);
+}
+.app-cards section { display: grid; gap: var(--space-12); padding: var(--space-16); background: var(--surface); border-radius: var(--radius-panel); }
+.app-cards section h2, .app-cards section p { margin: 0; }
+.app-cards .button { min-height: var(--touch); white-space: normal; text-align: center; }
+.app-cards p { color: var(--muted); font-size: var(--size-14); }
