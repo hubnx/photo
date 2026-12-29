@@ -106,7 +106,7 @@ const originalCreateImageBitmap = globalThis.createImageBitmap;
 /** The number of the first request a worker got. */
 const requestIdOf = ({ posted }: FakeWorker): number => (posted[0]!.request as { requestId: number }).requestId;
 
-describe('client worker generation, error wrapping, and mask transfer', () => {
+describe('client worker generation and error wrapping', () => {
   beforeEach(() => {
     FakeWorker.instances = [];
     globalThis.Worker = FakeWorker as unknown as typeof Worker;
