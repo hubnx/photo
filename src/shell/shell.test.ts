@@ -280,6 +280,16 @@ it('keeps the app link on the touch start card alone, even when the pointer chan
   expect(card.hidden).toBe(true);
 });
 
+it.each([['iPhone', false], ['Android 16', true]])("offers Google Play's app alone on an %s: %s", (userAgent, isOffered) => {
+  const { elements, createElement } = setupShellDom();
+  vi.stubGlobal('navigator', { userAgent });
+  const appLink = document.createElement('a');
+  appLink.dataset.android = '';
+  const shell = mountShell(createElement(), { editor: createEditor(), tools: [], appLink });
+  onTestFinished(() => { shell.destroy(); vi.unstubAllGlobals(); });
+  expect(elements.find(el => el.className === 'shell-start')!.childrenList.includes(appLink)).toBe(isOffered);
+});
+
 /** All the words an element shows, its children's included. */
 const words = (node: unknown): string => {
   if (typeof node === 'string') return node;

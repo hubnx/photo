@@ -52,6 +52,7 @@ it.each([
   expect(site.page).toContain(`There is no app for ${missing} yet.`);
   expect(site.page).toContain(`on your ${device}.`);
   expect(site.start).toContain(`Get the app for your ${device}: it works without internet`);
+  expect(site.start?.includes('href="/app/" data-android hidden>')).toBe(phones === 'Android');
   expect(site.files.get('about/index.html')).toContain('href="/app/">App</a>');
   expect(site.sitemap).toContain(address);
 });
@@ -66,7 +67,7 @@ it('shows both examples in development and keeps the download page out of the fi
   expect(phone.oldest.android).toBe(26); // Android 8
   expect(both.page).toContain('For Android 8 and later.');
   expect(both.page).not.toContain('There is no app');
-  expect(both.start).toContain('Get the app: it works without internet');
+  expect(both.start).toContain('href="/app/" hidden>Get the app: it works without internet');
   expect(both.page).toContain('href="/app/" aria-current="page">App</a>');
   expect(both.files.get('sw.js')).toContain('/about/index.html');
   expect(both.files.get('sw.js')).not.toMatch(/\/app\/|assets\/app-|modulepreload-polyfill/);

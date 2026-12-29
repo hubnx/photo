@@ -498,7 +498,8 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   startError.hidden = true;
 
   startCard.append(startError, startIcon, startTitle, openButton, startHint, startPrivacy); // what just happened comes first
-  if (appLink && !phone) {
+  // While Google Play alone has the app, an iPhone isn't offered an Android phone's.
+  if (appLink && !phone && (appLink.dataset.android === undefined || /Android/i.test(navigator.userAgent))) {
     const touch = window.matchMedia('(pointer: coarse) and (hover: none)');
     const syncLink = () => {
       if (!touch.matches && document.activeElement === appLink) openButton.focus();

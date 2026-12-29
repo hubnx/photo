@@ -8,8 +8,9 @@ export interface AppDownload {
 
 // Each is written in here the day its store shows the app, not before: nobody is sent to a page that isn't there.
 //   iPhone: 'https://apps.apple.com/app/id6850945606'
-//   googlePlay: 'https://play.google.com/store/apps/details?id=com.hubnx.photo'
-export const appDownload: AppDownload = {};
+export const appDownload: AppDownload = {
+  googlePlay: 'https://play.google.com/store/apps/details?id=com.hubnx.photo',
+};
 
 const example: AppDownload = {
   iPhone: 'https://apps.apple.com/app/id0',
@@ -38,7 +39,7 @@ export function downloadPage({ mode, inApp }: { mode: string; inApp: boolean }, 
           </section>`);
   const downloads = `<div class="app-cards">${cards.join('')}</div>${both ? '' :
     `<p>There is no app for ${iPhone ? 'Android' : 'iPhone and iPad'} yet.</p>`}`;
-  return { key: 'app', path: '/app/', label: 'App', html: 'app/index.html', device, phones, line, downloads };
+  return { key: 'app', path: '/app/', label: 'App', html: 'app/index.html', device, phones, line, downloads, androidOnly: !iPhone };
 }
 
 export type DownloadPage = ReturnType<typeof downloadPage>;

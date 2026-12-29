@@ -85,7 +85,7 @@ export const AT_SOURCE_NOTICES: NoticesAtSource = {
 export function sitePagesPlugin(app?: DownloadPage): Plugin {
   const moreCards = moreFromHubNexus({ self: 'photo' });
   const links = footerLinks(app);
-  const startLink = app ? `<a class="shell-start-app" href="${app.path}" hidden>${app.line}</a>` : '';
+  const startLink = app ? `<a class="shell-start-app" href="${app.path}"${app.androidOnly ? ' data-android' : ''} hidden>${app.line}</a>` : '';
   return {
     name: 'photo-site-pages',
     transformIndexHtml: {
