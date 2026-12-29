@@ -3,7 +3,6 @@ import {
   encodeSelectionPoints,
   float16BitsArrayToFloat32,
   float32ArrayToFloat16Bits,
-  invertMaskToKeep,
   isBlankMask,
   isBrokenOutput,
   logitsToBinaryMask,
@@ -78,11 +77,6 @@ describe('thresholdMask and logitsToBinaryMask', () => {
     expect(secondMask.width).toBe(2);
     expect(secondMask.height).toBe(2);
     expect(Array.from(secondMask.values)).toEqual([0, 255, 255, 0]);
-  });
-
-  it('inverts a brushed hole mask into MI-GAN keep mask (255 = keep, 0 = remove)', () => {
-    const keep = invertMaskToKeep(new Uint8ClampedArray([0, 127, 128, 255]));
-    expect(Array.from(keep)).toEqual([255, 255, 0, 0]);
   });
 });
 

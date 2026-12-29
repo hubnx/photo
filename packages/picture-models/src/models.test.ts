@@ -60,13 +60,6 @@ describe('model URL pinning', () => {
       expect(isPinnedHuggingFaceUrl(file.url)).toBe(true);
     }
 
-    const removeObject = JOB_MODELS['remove-object'];
-    expect(removeObject.sourceUrl).toBe('https://huggingface.co/andraniksargsyan/migan');
-    expect(removeObject.revision).toBe('1538c135034b8cfe7a8472f34d09c8a5a45b17a7');
-    expect(removeObject.files).toHaveLength(1);
-    expect(removeObject.files[0]!.url).toBe(`${removeObject.sourceUrl}/resolve/${removeObject.revision}/migan_pipeline_v2.onnx`);
-    expect(isPinnedHuggingFaceUrl(removeObject.files[0]!.url)).toBe(true);
-
     const upscale = JOB_MODELS.upscale;
     expect(upscale.sourceUrl).toBe('https://huggingface.co/qualcomm/Real-ESRGAN-General-x4v3');
     expect(upscale.revision).toBe(UPSCALE_MODEL_VERSION);
@@ -83,12 +76,11 @@ describe('modelLicences', () => {
     expect(sha256).toBe(APACHE_2_0_SHA256);
 
     const licences = modelLicences();
-    expect(licences).toHaveLength(4);
-    expect(licences.map((entry) => entry.licence)).toEqual(['MIT', 'Apache-2.0', 'MIT', 'BSD-3-Clause']);
+    expect(licences).toHaveLength(3);
+    expect(licences.map((entry) => entry.licence)).toEqual(['MIT', 'Apache-2.0', 'BSD-3-Clause']);
     expect(licences[0]!.text).toContain('Copyright (c) 2024 ZhengPeng');
     expect(licences[1]!.text).toContain('APPENDIX: How to apply the Apache License to your work.');
-    expect(licences[2]!.text).toContain('Copyright (c) 2024 Picsart AI Research (PAIR)');
-    expect(licences[3]!.text).toContain('Copyright (c) 2021, Xintao Wang');
+    expect(licences[2]!.text).toContain('Copyright (c) 2021, Xintao Wang');
 
     for (const entry of licences) {
       expect(entry.model.length).toBeGreaterThan(0);

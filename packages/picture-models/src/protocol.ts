@@ -71,14 +71,6 @@ export type WorkerRequest =
       encodingId: number;
     }
   | {
-      type: 'remove-object';
-      requestId: number;
-      picture: ImageBitmap;
-      brushed: { width: number; height: number; values: Uint8ClampedArray };
-      backend: Backend;
-      encode?: 'png';
-    }
-  | {
       type: 'upscale';
       requestId: number;
       picture: ImageBitmap;
@@ -111,7 +103,6 @@ export type WorkerResultPayload =
   | { kind: 'remove-background'; cutout: ImageBitmap; mask: Mask; png?: Blob }
   | { kind: 'prepare-selection'; encodingId: number }
   | { kind: 'select'; mask: Mask; confidence: number; png?: Blob }
-  | { kind: 'remove-object'; filled: ImageBitmap; png?: Blob }
   | { kind: 'upscale'; upscaled: ImageBitmap; png?: Blob }
   | { kind: 'preload' }
   | { kind: 'release'; remainingCount: number };

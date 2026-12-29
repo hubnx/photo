@@ -9,7 +9,6 @@ import {
   encodeSelectionPoints,
   float16BitsArrayToFloat32,
   float32ArrayToFloat16Bits,
-  invertMaskToKeep,
   isBlankMask,
   isBrokenOutput,
   logitsToBinaryMask,
@@ -47,19 +46,13 @@ type SelectSession = {
   decoder: Ort.InferenceSession;
 };
 
-type RemoveObjectSession = {
-  job: 'remove-object';
-  backend: Backend;
-  session: Ort.InferenceSession;
-};
-
 type UpscaleSession = {
   job: 'upscale';
   backend: Backend;
   session: Ort.InferenceSession;
 };
 
-type LoadedSession = BackgroundSession | SelectSession | RemoveObjectSession | UpscaleSession;
+type LoadedSession = BackgroundSession | SelectSession | UpscaleSession;
 
 interface StoredEncoding {
   id: number;
@@ -383,14 +376,6 @@ export function startJobs(
         encoder: encoderResult.value,
         decoder: decoderResult.value,
       };
-      sessions.set(job, loaded);
-      return loaded as Extract<LoadedSession, { job: J }>;
-    }
-
-    if (job === 'remove-object') {
-      const modelBytes = files[0]!;
-      const session = await createSession(modelBytes, sessionOptions);
-      const loaded: RemoveObjectSession = { job: 'remove-object', backend, session };
       sessions.set(job, loaded);
       return loaded as Extract<LoadedSession, { job: J }>;
     }
@@ -736,88 +721,6 @@ export function startJobs(
     };
   };
 
-  const runRemoveObject = async (
-    requestId: number,
-    picture: ImageBitmap,
-    brushed: { width: number; height: number; values: Uint8ClampedArray },
-    requestedBackend: Backend,
-    encode: 'png' | undefined,
-    signal: AbortSignal,
-  ): Promise<{ payload: WorkerResultPayload; transfer: Transferable[] }> => {
-    checkArrived(picture);
-    if (brushed.width < 1 || brushed.height < 1 || brushed.values.length !== brushed.width * brushed.height) {
-      throw new PictureModelsError('empty-mask', 'picture-models.remove-object: brushed mask is invalid');
-    }
-
-    const { width, height } = picture;
-    const sizedBrushed =
-      brushed.width === width && brushed.height === height ? brushed : resizeMask(brushed, width, height);
-    if (isBlankMask(sizedBrushed.values, 127)) {
-      throw new PictureModelsError('empty-mask', 'picture-models.remove-object: brushed mask is empty');
-    }
-
-    const filledImageData = await runWithBackendFallback('remove-object', requestedBackend, signal, async (backend) => {
-      const loaded = await loadSessionForJob('remove-object', backend, requestId, signal);
-      checkAborted(signal);
-      emitProgress(requestId, { job: 'remove-object', stage: 'running' });
-
-      const canvas = new OffscreenCanvas(width, height);
-      const context = getContext2d(canvas);
-      context.drawImage(picture, 0, 0);
-      const pixels = context.getImageData(0, 0, width, height);
-
-      const plane = width * height;
-      const image = new Uint8Array(3 * plane);
-      for (let pixel = 0; pixel < plane; pixel++) {
-        for (let channel = 0; channel < 3; channel++) {
-          image[channel * plane + pixel] = pixels.data[pixel * 4 + channel] ?? 0;
-        }
-      }
-      const keep = invertMaskToKeep(sizedBrushed.values, 127);
-
-      const imageInputName = loaded.session.inputNames[0];
-      const maskInputName = loaded.session.inputNames[1];
-      const outputName = loaded.session.outputNames[0];
-      if (!imageInputName || !maskInputName || !outputName) {
-        throw new Error('picture-models.remove-object: model missing expected input or output names');
-      }
-
-      const imageTensor = new ort.Tensor('uint8', image, [1, 3, height, width]);
-      const keepTensor = new ort.Tensor('uint8', keep, [1, 1, height, width]);
-      let results: Ort.InferenceSession.ReturnType | undefined;
-      try {
-        results = await loaded.session.run({ [imageInputName]: imageTensor, [maskInputName]: keepTensor }, { logSeverityLevel: ERRORS_ONLY });
-        checkAborted(signal);
-        const output = results[outputName];
-        if (!output) {
-          throw new Error(`picture-models.remove-object: missing output "${outputName}"`);
-        }
-        const outputValues = readTensorAsNumbers(output);
-        if (isBrokenOutput(outputValues, 3 * plane)) {
-          throw new Error('picture-models.remove-object: model output was broken (NaN or size mismatch)');
-        }
-        const filled = new ImageData(width, height);
-        for (let pixel = 0; pixel < plane; pixel++) {
-          for (let channel = 0; channel < 3; channel++) {
-            filled.data[pixel * 4 + channel] = outputValues[channel * plane + pixel] ?? 0;
-          }
-          filled.data[pixel * 4 + 3] = keep[pixel] === 0 ? 255 : (pixels.data[pixel * 4 + 3] ?? 255);
-        }
-        return filled;
-      } finally {
-        imageTensor.dispose();
-        keepTensor.dispose();
-        if (results) disposeTensorMap(results);
-      }
-    });
-
-    const { bitmap: filled, png } = await imageDataToBitmap(filledImageData, encode);
-    return {
-      payload: png ? { kind: 'remove-object', filled, png } : { kind: 'remove-object', filled },
-      transfer: [filled],
-    };
-  };
-
   const runUpscale = async (
     requestId: number,
     picture: ImageBitmap,
@@ -1067,21 +970,6 @@ export function startJobs(
             request.backend,
             signal,
           );
-          break;
-        case 'remove-object':
-          try {
-            checkAborted(signal);
-            outcome = await runRemoveObject(
-              request.requestId,
-              request.picture,
-              request.brushed,
-              request.backend,
-              request.encode,
-              signal,
-            );
-          } finally {
-            request.picture.close();
-          }
           break;
         case 'upscale':
           try {

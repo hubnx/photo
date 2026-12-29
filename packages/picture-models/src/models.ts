@@ -114,23 +114,6 @@ export const JOB_MODELS: Readonly<Record<Job, JobModelSpec>> = {
       },
     ],
   },
-  'remove-object': {
-    job: 'remove-object',
-    name: 'MI-GAN pipeline v2',
-    revision: '1538c135034b8cfe7a8472f34d09c8a5a45b17a7',
-    sourceUrl: 'https://huggingface.co/andraniksargsyan/migan',
-    files: [
-      {
-        role: 'model',
-        url: pinnedHuggingFaceUrl(
-          'andraniksargsyan/migan',
-          '1538c135034b8cfe7a8472f34d09c8a5a45b17a7',
-          'migan_pipeline_v2.onnx',
-        ),
-        expectedBytes: 28_079_181,
-      },
-    ],
-  },
   upscale: {
     job: 'upscale',
     name: 'Real-ESRGAN general-x4v3',

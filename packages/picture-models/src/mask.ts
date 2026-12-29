@@ -79,17 +79,6 @@ export function logitsToBinaryMask(
 }
 
 /**
- * Converts a brushed hole mask (255 = remove) to MI-GAN's strictly binary keep mask (255 = keep, 0 = remove).
- */
-export function invertMaskToKeep(values: Uint8ClampedArray, threshold = 127): Uint8Array {
-  const keep = new Uint8Array(values.length);
-  for (let index = 0; index < values.length; index++) {
-    keep[index] = (values[index] ?? 0) > threshold ? 0 : 255;
-  }
-  return keep;
-}
-
-/**
  * Bilinearly resizes a mask (or a top-left sub-region of it, for padded SAM outputs) to targetWidth × targetHeight.
  * Uses half-pixel center alignment so constant masks stay constant and edges stay centered without half-pixel drift.
  */

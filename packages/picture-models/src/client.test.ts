@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { prepareSelection, preload, release, removeBackground, removeObject, upscale } from './client';
+import { prepareSelection, preload, release, removeBackground, upscale } from './client';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 import { PictureModelsError } from './types';
 
@@ -425,48 +425,5 @@ describe('client worker generation, error wrapping, and mask transfer', () => {
     slow.emit({ type: 'result', requestId: selecting!, payload: { kind: 'prepare-selection', encodingId: 7 } });
     expect(cutout.closed).toBe(true);
     expect(slow.posted.at(-1)!.request).toEqual({ type: 'close-selection', encodingId: 7 });
-  });
-
-  it('sends the brush mask to the worker and transfers its buffer without scanning pixels on the main thread', async () => {
-    const picture = new FakeBitmap(4, 4) as unknown as ImageBitmap;
-    const allZeroMask = new Uint8ClampedArray(16);
-
-    globalThis.Worker = class RemoveObjectWorker extends FakeWorker {
-      constructor() {
-        super();
-        this.onRequest = (selfWorker, request) => {
-          queueMicrotask(() => {
-            if (request.type === 'remove-object') {
-              selfWorker.emit({
-                type: 'error',
-                requestId: request.requestId,
-                code: 'empty-mask',
-                message: 'picture-models.remove-object: brushed mask is empty',
-                isSpent: false,
-              });
-            } else if (request.type === 'release') {
-              selfWorker.emit({
-                type: 'result',
-                requestId: request.requestId,
-                payload: { kind: 'release', remainingCount: 0 },
-              });
-            }
-          });
-        };
-      }
-    } as unknown as typeof Worker;
-
-    await expect(removeObject(picture, { width: 4, height: 4, values: allZeroMask })).rejects.toMatchObject({
-      code: 'empty-mask',
-    });
-
-    expect(FakeWorker.instances).toHaveLength(1);
-    const sent = FakeWorker.instances[0]!.posted[0]!;
-    expect(sent.request.type).toBe('remove-object');
-    if (sent.request.type === 'remove-object') {
-      expect(sent.transfer).toContain(sent.request.brushed.values.buffer);
-      expect(sent.request.brushed.values.buffer).not.toBe(allZeroMask.buffer);
-    }
-    expect(allZeroMask.byteLength).toBe(16);
   });
 });

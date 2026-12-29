@@ -334,9 +334,7 @@ describe('phone-runtime and worker-phone through the shell door', () => {
     expect(runTransfers).toHaveLength(6);
     for (const t of runTransfers) expect(t.buffers).toBe(1);
 
-    await expect(
-      models.removeObject(bgPicture, { width: 4, height: 4, values: new Uint8ClampedArray(16).fill(255) }),
-    ).rejects.toMatchObject({ code: 'failed', message: expect.stringMatching(/not bundled/i) });
+    await expect(models.prepareSelection(bgPicture)).rejects.toMatchObject({ code: 'failed', message: expect.stringMatching(/not bundled/i) });
     expect(fetchMock).not.toHaveBeenCalled();
 
     await models.release();

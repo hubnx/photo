@@ -574,53 +574,6 @@ export async function prepareSelection(picture: ImageBitmap, options?: JobOption
   return selection;
 }
 
-export async function removeObject(
-  picture: ImageBitmap,
-  brushed: Mask,
-  options?: JobOptions,
-): Promise<{ filled: ImageBitmap; png?: Blob }> {
-  checkSignalNotAborted(options?.signal);
-  if (picture.width < 1 || picture.height < 1) {
-    throw new PictureModelsError('picture-too-small', 'picture-models.remove-object: picture is empty');
-  }
-  if (brushed.width < 1 || brushed.height < 1 || brushed.values.length !== brushed.width * brushed.height) {
-    throw new PictureModelsError('empty-mask', 'picture-models.remove-object: brushed mask is invalid');
-  }
-
-  const bitmapCopy = await cloneBitmapForTransfer(picture, options?.signal);
-  let maskCopy: Uint8ClampedArray;
-  try {
-    maskCopy = new Uint8ClampedArray(brushed.values);
-  } catch (error) {
-    bitmapCopy.close();
-    throw new PictureModelsError(
-      'out-of-memory',
-      `picture-models.mask-copy-failed: ${error instanceof Error ? error.message : String(error)}`,
-      { cause: error },
-    );
-  }
-  const backend = backendFor('remove-object');
-  const payload = await sendRequest(
-    (requestId) => ({
-      request: {
-        type: 'remove-object',
-        requestId,
-        picture: bitmapCopy,
-        brushed: { width: brushed.width, height: brushed.height, values: maskCopy },
-        backend,
-        encode: options?.encode,
-      },
-      transfer: [bitmapCopy, maskCopy.buffer],
-    }),
-    options,
-  );
-
-  if (payload.kind !== 'remove-object') {
-    throw new PictureModelsError('failed', 'picture-models.protocol: unexpected remove-object response');
-  }
-  return payload.png ? { filled: payload.filled, png: payload.png } : { filled: payload.filled };
-}
-
 export async function upscale(
   picture: ImageBitmap,
   scale: { factor: 2 | 4 },

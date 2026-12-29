@@ -184,7 +184,7 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
     ['bundled-models', 'remove-background', true],
     ['bundled-models', 'upscale', true],
     ['', 'remove-background', false],
-    ['bundled-models', 'remove-object', false],
+    ['bundled-models', 'select', false],
   ] as const)('loads %s / %s with the right URL, cache and progress', async (name, job, bundled) => {
     const worker = await bootWorker(name);
     const { bundledModelPath, modelSpecFor } = await import('./models');
@@ -454,11 +454,9 @@ describe('worker WebGPU checks, SlimSAM cleanup, and preload fallback', () => {
   it('says out of memory for a picture that lost its pixels on the way', async () => {
     const worker = await bootWorker();
     const lost = { requestId: 1, backend: 'webgpu', picture: new FakeBitmap(0, 0) as unknown as ImageBitmap } as const;
-    const brushed = { width: 4, height: 4, values: new Uint8ClampedArray(16).fill(255) };
     for (const request of [
       { ...lost, type: 'remove-background' },
       { ...lost, type: 'prepare-selection' },
-      { ...lost, type: 'remove-object', brushed },
       { ...lost, type: 'upscale', factor: 2 },
     ] as const) {
       expect(await worker.send(request)).toMatchObject({ type: 'error', code: 'out-of-memory' });

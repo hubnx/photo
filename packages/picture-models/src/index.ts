@@ -7,7 +7,6 @@ export {
   preload,
   release,
   removeBackground,
-  removeObject,
   upscale,
   useBundledModels,
   useModelsOf,

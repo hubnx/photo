@@ -6,7 +6,7 @@
 
 - **One function per job.** No app touches a model, onnxruntime-web or a backend directly.
 - **It runs in its own Web Worker**, so a 5–20 s job never freezes the editor. Pictures go in and come out as `ImageBitmap`. **The caller keeps its bitmap**: the package copies it before moving the copy to the worker, so the editor's picture stays drawable and undoable.
-- **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background, the selection for a click, and the brushed area for removing an object. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. The original picture and the mask together lose nothing, so an edge can still be mended.
+- **One mask shape for every job**: one byte per pixel at the picture's own size, where 255 means the part the job is about. That's the subject for the background and the selection for a click. The background's mask has soft edges (0–255 through hair); a click's selection is 0 or 255. The original picture and the mask together lose nothing, so an edge can still be mended.
 - **Each model downloads once, the first time a job needs it**, is cached by the browser, and its session is reused (making one again costs 3 to 28 s). `preload` lets a page start the download early; `release` frees the sessions, since on a phone a 100 MB model beside an editor's own WASM is a lot of memory. On a phone the worker also ends by itself, 10 s after the last job, unless a selection is still open.
 - **PNG bytes on request, made in the worker**: with `encode: 'png'`, each result also carries a `png` Blob (the mask as a PNG whose alpha is its values). An editor that keeps pictures as files needs them, and encoding a 12-megapixel PNG on its own thread would freeze it for about a second.
 - **WebGPU first, checked; WASM otherwise.** A broken result on WebGPU, or a mask with nothing over half opaque, is run again on WASM, whose answer counts; when WASM does better, that computer stays on WASM, remembered (one older AMD card gave masks of 4 to 39 out of 255). The page needs cross-origin isolation (COOP `same-origin`, COEP `require-corp`, since Safari has no `credentialless`) for WASM threads, 2.5–3.5× faster. It still works without, just slower.
@@ -20,7 +20,7 @@
 ```ts
 export type Mask = { width: number; height: number; values: Uint8ClampedArray }; // 0–255; 255 = the part the job is about
 export type Point = { x: number; y: number }; // in the picture's own pixels
-export type Job = 'remove-background' | 'select' | 'remove-object' | 'upscale';
+export type Job = 'remove-background' | 'select' | 'upscale';
 export type Progress = { job: Job; stage: 'downloading' | 'preparing' | 'running'; loadedBytes?: number; totalBytes?: number };
 export type JobOptions = { onProgress?: (progress: Progress) => void; signal?: AbortSignal; encode?: 'png' };
 // With encode: 'png', every ImageBitmap and Mask below also comes with its png: Blob.
@@ -34,9 +34,6 @@ export interface Selection {
   select(points: { include: Point[]; exclude?: Point[] }): Promise<{ mask: Mask; confidence: number }>;
   close(): void; // frees the encoding
 }
-
-export function removeObject(picture: ImageBitmap, brushed: Mask, options?: JobOptions):
-  Promise<{ filled: ImageBitmap }>;
 
 export function upscale(picture: ImageBitmap, scale: { factor: 2 | 4 }, options?: JobOptions):
   Promise<{ upscaled: ImageBitmap }>;
@@ -63,7 +60,6 @@ export class PictureModelsError extends Error {
 |---|---|---|---|
 | Remove the background | BiRefNet lite at 512 (MIT) | 98.5 MB | 5–9 s with threads |
 | Select | SlimSAM-77 quantized (Apache-2.0) | 13.8 MB | encode 22 s once, then 0.35–0.5 s a click |
-| Remove an object | MI-GAN pipeline v2 (MIT) | 28 MB | 3.6–4.3 s |
 | Upscale | Real-ESRGAN general-x4v3 (BSD-3-Clause), served by us | 5 MB | 58 s for 16 tiles, on one thread of a busy computer |
 
 ### The background model runs by steps of our own

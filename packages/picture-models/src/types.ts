@@ -11,7 +11,7 @@ export type Mask = {
 /** A point in the picture's own pixel coordinates. */
 export type Point = { x: number; y: number };
 
-export type Job = 'remove-background' | 'select' | 'remove-object' | 'upscale';
+export type Job = 'remove-background' | 'select' | 'upscale';
 
 export type Progress = {
   job: Job;
