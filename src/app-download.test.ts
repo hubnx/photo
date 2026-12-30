@@ -4,6 +4,8 @@ import phone from '../phone.config';
 import config, { siteConfig } from '../vite.config';
 import { SITE_URL } from './site/pages';
 
+vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 }); // each test builds the site, one twice: over 20 s on a busy computer
+
 const iPhone = 'https://apps.apple.com/app/id0';
 const googlePlay = 'https://play.google.com/store/apps/details?id=example';
 const address = SITE_URL + '/app/';
