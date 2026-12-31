@@ -1,0 +1,51 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "hubnx Photo",
+    "documentationUrl": "https://photo.hubnx.com/"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:photo.hubnx.com:photo-editor",
+      "displayName": "hubnx Photo",
+      "type": "application/ld+json",
+      "description": "A free photo editor in the browser. It removes a background, upscales, crops, brightens and resizes a photo, even for every platform at once. No account, and the picture stays on your device. Saves PNG, JPG or PSD. Open it at https://photo.hubnx.com/",
+      "tags": [
+        "photo editor",
+        "background removal",
+        "upscale",
+        "resize"
+      ],
+      "representativeQueries": [
+        "remove the background from a photo for free without an account",
+        "make a small, low-resolution picture bigger",
+        "resize one photo for Instagram, YouTube and LinkedIn at once",
+        "edit a photo in the browser without uploading it"
+      ],
+      "data": {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "hubnx Photo",
+        "url": "https://photo.hubnx.com/",
+        "description": "A free photo editor in the browser. It removes a background, upscales, crops, brightens and resizes a photo, even for every platform at once. No account, and the picture stays on your device. Saves PNG, JPG or PSD.",
+        "operatingSystem": "Web browser, iOS, iPadOS, Android",
+        "applicationCategory": "MultimediaApplication",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "Hub Nexus",
+          "url": "https://www.hubnx.com"
+        },
+        "installUrl": [
+          "https://apps.apple.com/app/id6850945606",
+          "https://play.google.com/store/apps/details?id=com.hubnx.photo"
+        ]
+      }
+    }
+  ]
+}
