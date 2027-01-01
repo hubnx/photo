@@ -154,13 +154,13 @@ function request(url: string) {
   return respondWith.mock.calls[0]?.[0] as Promise<Response> | undefined;
 }
 
-it('serves the home page cache-first and copies headers and status while enforcing isolation', async () => {
+it.each(['/', '/?tool=upscale'])('serves %s cache-first and copies headers and status while enforcing isolation', async (path) => {
   const cached = new Response('page', {
     status: 203, statusText: 'Cached',
     headers: { 'Content-Type': 'text/html', 'Cross-Origin-Embedder-Policy': 'unsafe-none' },
   });
   cache.match.mockResolvedValueOnce(cached);
-  const response = (await request(origin + '/'))!;
+  const response = (await request(origin + path))!;
   expect(cache.match).toHaveBeenCalledWith('/index.html');
   expect(fetch).not.toHaveBeenCalled();
   expect(await response.text()).toBe('page');

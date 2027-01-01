@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { globSync, readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
+import { SHARE_PICTURE } from './src/site/head.ts';
+import { JOB_PAGES } from './src/site/pages.ts';
 
 export function buildPrecache(files: Record<string, string | Uint8Array>) {
   const names = Object.keys(files).filter(name => !name.startsWith('models/')).sort();
@@ -11,6 +13,8 @@ export function buildPrecache(files: Record<string, string | Uint8Array>) {
   for (const name of names) {
     // The store links need a connection. Leave this page and its own assets off the first visit.
     if (name.startsWith('app/') || name.startsWith('assets/app-')) continue;
+    if (name === SHARE_PICTURE || name.startsWith('assets/job-')) continue;
+    if (JOB_PAGES.some(({ html, key }) => name === html || name.startsWith(`assets/${key}-`))) continue;
     hash.update(name).update(files[name]!);
     if (name === 'sw.js') continue;
     const list = name.endsWith('.wasm') ? lazy : paths;

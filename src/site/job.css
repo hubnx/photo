@@ -1,0 +1,20 @@
+@import './page.css';
+@import '../shell/shell.css';
+
+.site-main { overflow-wrap: anywhere; }
+.site-main .button { min-height: var(--height-main); max-width: 100%; white-space: normal; text-align: center; }
+figure { margin: var(--space-24) 0; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-panel); }
+figcaption { margin-block-start: var(--space-8); font-size: var(--size-14); color: var(--muted); }
+.job-links { display: flex; flex-wrap: wrap; gap: 0 var(--space-24); }
+.job-links a { display: inline-flex; align-items: center; min-height: var(--touch); max-width: 100%; }
+
+table { width: 100%; max-width: 44rem; border-collapse: collapse; }
+th, td { text-align: start; vertical-align: top; padding: var(--space-8); border-block-end: 1px solid var(--line); }
+th { font-weight: 600; overflow-wrap: break-word; }
+thead { background: var(--surface); }
+td { font-variant-numeric: tabular-nums; }
+/* The source stands under the size: in a column of its own its address broke in two on a phone. */
+.site-main td p { margin: 0; font-size: var(--size-14); color: var(--muted); overflow-wrap: break-word; }
+/* On the narrowest phones a long address may break, so that the names beside it don't. */
+@media (max-width: 24rem) { .site-main td p { overflow-wrap: anywhere; } }

@@ -19,12 +19,13 @@ export function siteConfig(mode: string, published: AppDownload): UserConfig {
   const inApp = process.env.PHOTO_APP === 'on';
   const app = downloadPage({ mode, inApp }, published);
   return {
-    plugins: [sitePagesPlugin(app), licenses, offline],
+    define: { 'import.meta.env.PHOTO_APP': inApp },
+    plugins: [sitePagesPlugin({ app, inApp }), licenses, offline],
     build: {
       outDir: inApp ? phone.web.folder : mode === 'development' ? 'local/dist-local' : 'dist',
       // A second scripted page would split Vite's polyfill into another request. Use native preload then.
       modulePreload: { polyfill: !app },
-      rollupOptions: { input: buildInputs(rootDir, app) },
+      rollupOptions: { input: buildInputs(rootDir, { app, inApp }) },
     },
     server: { headers: isolation },
     preview: { headers: isolation },

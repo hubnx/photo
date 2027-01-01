@@ -475,7 +475,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
   startIcon.setAttribute('aria-hidden', 'true');
   startIcon.append(createIcon('image', { size: 24 }));
 
-  const startTitle = document.createElement('h1');
+  const startTitle = document.createElement(import.meta.env.PHOTO_APP ? 'h1' : 'h2');
   startTitle.id = 'shell-start-title';
   startTitle.className = 'shell-start-title';
 
@@ -691,6 +691,7 @@ export function mountShell(container: HTMLElement, options: ShellOptions): Shell
     if (box !== messageBox) box.replaceChildren(errorIcon, errorText, errorDismiss);
     messageBox = box;
     box.hidden = false;
+    if (box === startError) box.scrollIntoView({ block: 'nearest' });
   }
 
   function updateDownloadButton(): void {

@@ -1,0 +1,7 @@
+@import './page.css';
+
+#app { min-height: 100dvh; }
+.start-words { font-size: var(--size-16); overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  .start-words .site-main a { display: inline-flex; align-items: center; min-height: var(--touch); max-width: 100%; padding-block: 0; }
+}

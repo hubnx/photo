@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { fakeBitmap, FakeCanvas } from '../../tests/helpers/fake-page';
 import { count } from '../core/count';
 import { createEditor } from '../core/editor';
 import type { Tool, View } from '../core/types';
@@ -26,6 +27,7 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   const editor = createEditor();
   const shell = mountShell(createElement(), { editor, tools: [] });
   const alert = elements.find((el) => el.className === 'shell-start-error')!;
+  const reveal = vi.spyOn(alert, 'scrollIntoView');
   const says = (part: string) => vi.waitFor(() => expect(words(alert)).toContain(part), { timeout: 10_000 });
   const drop = (...files: File[]) =>
     document.documentElement.dispatchEvent(Object.assign(new Event('drop'), { dataTransfer: { files } }));
@@ -34,9 +36,12 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   Object.assign(input, { files: [new File(['\0\0\0\x18ftypheic'], 'phone.heic')] });
   input.dispatchEvent(new Event('change'));
   await says('Safari');
+  reveal.mockClear();
   const wide = new File(['GIF89a', new Uint8Array([0x10, 0x27, 0x70, 0x17])], 'wide.gif');
   drop(new File([], 'text'), wide);
   await says('60 megapixels');
+  expect(reveal).toHaveBeenCalledOnce();
+  reveal.mockClear();
   expect(words(alert)).not.toContain('Safari');
   expect(alert.hidden).toBe(false);
   expect(decode).toHaveBeenCalledOnce();
@@ -45,6 +50,7 @@ it('asks about an oversized picture on the start screen, and keeps asking beside
   const gone = Object.assign(new File([], 'gone.gif'), { slice: () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) });
   drop(gone);
   await says("couldn't read this picture");
+  expect(reveal).toHaveBeenCalledOnce();
   expect(words(alert)).toContain('Open anyway');
   // First in its card, so in view however low the screen, and it can be put away: on a phone the settings wait behind it.
   expect(elements.find((el) => el.className === 'shell-start')!.childrenList[0]).toBe(alert);
@@ -224,7 +230,8 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
   const elements: Array<HTMLElement & { childrenList: unknown[] }> = [];
   const createElement = (tag = 'div') => {
     const element = Object.assign(new EventTarget(), {
-      tagName: tag.toUpperCase(), className: '', style: {} as Record<string, string>, dataset: {},
+      tagName: tag.toUpperCase(), className: '', style: { setProperty() {} }, dataset: {},
+      scrollIntoView() {},
       classList: { toggle() {}, add() {}, remove() {} },
       clientWidth: stageSize.width, clientHeight: stageSize.height,
       getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; },
@@ -258,6 +265,76 @@ function setupShellDom(stageSize = { width: 848, height: 648 }) {
 
 const makeBitmap = (width = 400, height = 300) =>
   ({ width, height, close() {} } as unknown as ImageBitmap);
+
+it.each([
+  ['upscale', null], ['nothing', null], ['upscale', 'crop'],
+])('keeps the start screen until the first picture with ?tool=%s and prior tool %s', async (id, priorTool) => {
+  vi.resetModules();
+  const { elements, createElement, win } = setupShellDom();
+  const app = createElement();
+  const words = createElement('div');
+  Object.assign(win, { clearTimeout, cancelAnimationFrame() {} });
+  vi.stubGlobal('OffscreenCanvas', FakeCanvas);
+  words.hidden = false;
+  Object.assign(app, { querySelector: (selector: string) => elements.find(element => element.className.split(' ').includes(selector.slice(1))) });
+  Object.assign(document, { querySelector: (selector: string) => selector === '#app' ? app : selector === '.start-words' ? words : null });
+  vi.stubGlobal('location', new URL('https://photo.hubnx.com/?tool=' + id));
+  const created = vi.spyOn(await import('../core/editor'), 'createEditor');
+  const mounted = vi.spyOn(await import('./shell'), 'mountShell');
+  onTestFinished(() => { mounted.mock.results[0]?.value?.destroy(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  await import('../main');
+  const editor = created.mock.results[0]!.value;
+  const shell = mounted.mock.results[0]!.value;
+  const selected = vi.spyOn(shell, 'selectTool');
+  const another = elements.find(element => element.className.includes('shell-open-another'))!;
+  const focus = vi.spyOn(another, 'focus');
+  const tool = elements.find(element => element.dataset.toolId === 'upscale')!;
+  expect(elements.find(element => element.id === 'shell-start-title')?.tagName).toBe('H2');
+  expect(tool.getAttribute('aria-pressed')).toBe('false');
+  expect(words.hidden).toBe(false);
+  for (const [type, fields] of [['wheel', { deltaY: 20 }], ['keydown', { key: ' ' }]] as const) {
+    const event = Object.assign(new Event(type, { cancelable: true }), fields);
+    win.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  }
+  location.search = '?tool=crop';
+  if (priorTool) {
+    elements.find(element => element.dataset.toolId === priorTool)!.dispatchEvent(new Event('click'));
+    expect(elements.find(element => element.className === 'tool-note')?.textContent).toBe('Open a picture to crop it.');
+  }
+  editor.setBusy('Opening…');
+  expect(selected).not.toHaveBeenCalled();
+  Object.assign(document, { activeElement: words });
+  const bitmap = fakeBitmap(400, 300);
+  editor.open({ bitmap, name: 'first.jpg' });
+  await Promise.resolve();
+  expect(editor.undoName()).toBeNull();
+  expect(editor.picture()?.bitmap).toBe(bitmap);
+  if (id === 'upscale') expect(elements.find(element => element.className === 'upscale-size-value')?.textContent).toBe('800 × 600 px');
+  expect(focus).toHaveBeenCalledOnce();
+  expect(words.hidden).toBe(true);
+  expect(tool.getAttribute('aria-pressed')).toBe(String(id === 'upscale'));
+  editor.open({ bitmap: makeBitmap(), name: 'second.jpg' });
+  await Promise.resolve();
+  expect(selected.mock.calls).toEqual(id === 'upscale' ? [['upscale']] : []);
+  // No Close command yet. Supply the empty state of a fresh editor to the same change listener.
+  const picture = editor.picture;
+  editor.picture = createEditor().picture;
+  editor.setBusy(null);
+  expect(words.hidden).toBe(false);
+  editor.picture = picture;
+  editor.open({ bitmap: makeBitmap(), name: 'third.jpg' });
+  await Promise.resolve();
+  expect(selected.mock.calls).toEqual(id === 'upscale' ? [['upscale']] : []);
+});
+
+it("keeps the start title as the phone app's top heading", () => {
+  vi.stubEnv('PHOTO_APP', 'on');
+  const { elements, createElement } = setupShellDom();
+  const shell = mountShell(createElement(), { editor: createEditor(), tools: [] });
+  onTestFinished(() => { shell.destroy(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  expect(elements.find(element => element.id === 'shell-start-title')?.tagName).toBe('H1');
+});
 
 it('keeps the app link on the touch start card alone, even when the pointer changes', () => {
   const { elements, createElement, win } = setupShellDom();

@@ -10,14 +10,23 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 const tokensCss = read('../styles/tokens.css');
 const pageCss = read('./page.css');
 
+it('keeps the size table headings available to screen readers on phones', () => {
+  const css = read('./job.css');
+  expect(css).toContain('thead');
+  expect(css).not.toMatch(/thead\s*\{[^}]*display:\s*none/);
+});
+
 describe('sitemap writer', () => {
-  it('writes absolute URLs on https://photo.hubnx.com for / and all four site pages', () => {
+  it('lists the three jobs right after the editor, then all four site pages', () => {
     const xml = buildSitemap();
     expect(xml).toContain('<?xml version="1.0" encoding="UTF-8"?>');
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"');
     const locs = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), (m) => m[1]);
     expect(locs).toEqual([
       `${SITE_URL}/`,
+      `${SITE_URL}/remove-background/`,
+      `${SITE_URL}/upscale-image/`,
+      `${SITE_URL}/resize-for-social-media/`,
       `${SITE_URL}/about/`,
       `${SITE_URL}/licenses/`,
       `${SITE_URL}/privacy/`,

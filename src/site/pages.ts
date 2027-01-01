@@ -1,13 +1,21 @@
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import { openOutboundLinksInNewTab } from '@hubnx/web-parts/external-links';
+import { escapeHtml } from '@hubnx/web-parts/html';
 import type { ExtraNotice, NoticesAtSource } from '@hubnx/web-parts/licenses';
 import { moreFromHubNexus } from '@hubnx/web-parts/more-from-hub-nexus';
+import type { PlatformSize } from '@hubnx/web-parts/platform-sizes';
 import type { ModelLicence } from '@hubnx/picture-models';
 import type { DownloadPage } from '../app-download.ts';
+import { activeSizes, platformNames } from '../tools/resize-for-social/sizes.ts';
+import { pageTags, SHARE_PICTURE, SITE_URL } from './head.ts';
 
-export const SITE_URL = 'https://photo.hubnx.com';
+export { SITE_URL };
 export const CONTACT_EMAIL = 'photo@hubnx.com';
+
+export const JOB_PAGES = ['remove-background', 'upscale-image', 'resize-for-social-media'].map(key =>
+  ({ key, path: `/${key}/`, html: `${key}/index.html` }));
 
 export const SITE_PAGES = [
   { key: 'about', path: '/about/', label: 'About', html: 'about/index.html' },
@@ -16,18 +24,20 @@ export const SITE_PAGES = [
   { key: 'terms', path: '/terms/', label: 'Terms', html: 'terms/index.html' },
 ] as const;
 
-const pagesFor = (app: DownloadPage) => app ? [...SITE_PAGES, app] : SITE_PAGES;
+type Edition = { app?: DownloadPage; inApp?: boolean };
+const footerPages = (app: DownloadPage) => app ? [...SITE_PAGES, app] : SITE_PAGES;
+const pagesFor = ({ app, inApp }: Edition) => inApp ? SITE_PAGES : [...JOB_PAGES, ...footerPages(app)];
 const footerLinks = (app?: DownloadPage) => [
-  ...pagesFor(app).map(({ path, label }) => ({ href: path, label })),
+  ...footerPages(app).map(({ path, label }) => ({ href: path, label })),
   { href: `mailto:${CONTACT_EMAIL}`, label: CONTACT_EMAIL },
 ];
 export const FOOTER_LINKS = footerLinks();
 
-export function buildInputs(rootDir: string, app?: DownloadPage): Record<string, string> {
+export function buildInputs(rootDir: string, edition: Edition): Record<string, string> {
   return Object.fromEntries([
     ['main', resolve(rootDir, 'index.html')],
     ['not-found', resolve(rootDir, '404.html')], // what the host answers with at an address without a page
-    ...pagesFor(app).map((page) => [page.key, resolve(rootDir, page.html)]),
+    ...pagesFor(edition).map((page) => [page.key, resolve(rootDir, page.html)]),
   ]);
 }
 
@@ -49,7 +59,7 @@ export function renderFooter(currentPath?: string, items = FOOTER_LINKS): string
   return `<footer class="site-footer"><div class="site-wrap"><nav aria-label="Site">${links}</nav></div></footer>`;
 }
 
-const sitemapPaths = (app?: DownloadPage) => ['/', ...pagesFor(app).map((page) => page.path)];
+const sitemapPaths = (edition: Edition = {}) => ['/', ...pagesFor(edition).map((page) => page.path)];
 
 export function buildSitemap(siteUrl = SITE_URL, paths: readonly string[] = sitemapPaths()): string {
   const urls = paths.map((path) => `  <url><loc>${new URL(path, siteUrl).href}</loc></url>`).join('\n');
@@ -82,7 +92,22 @@ export const AT_SOURCE_NOTICES: NoticesAtSource = {
   'guid-typescript': GUID_TYPESCRIPT_ISC,
 };
 
-export function sitePagesPlugin(app?: DownloadPage): Plugin {
+const day = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+
+function sizesSection(sizes: readonly PlatformSize[]) {
+  const groups = new Map<string, string>();
+  for (const { platform, name, width, height, source } of sizes) {
+    const link = `<a href="${escapeHtml(source.url)}">${new URL(source.url).hostname}</a>`;
+    const row = `<tr><th scope="row">${platformNames[platform]} · ${escapeHtml(name)}</th><td>${width} × ${height}
+      <p>${link}, read ${day.format(new Date(source.checked))}${source.official ? '' : ", not the platform's own page"}</p></td></tr>`;
+    groups.set(platform, (groups.get(platform) ?? '') + row);
+  }
+  return `<table aria-labelledby="sizes"><thead><tr><th>Platform and place</th><th>Pixels and source</th></tr></thead>
+    ${Array.from(groups.values(), rows => `<tbody>${rows}</tbody>`).join('')}</table>`;
+}
+
+export function sitePagesPlugin({ app, inApp }: Edition): Plugin {
+  const sizes = activeSizes();
   const moreCards = moreFromHubNexus({ self: 'photo' });
   const links = footerLinks(app);
   const startLink = app ? `<a class="shell-start-app" href="${app.path}"${app.androidOnly ? ' data-android' : ''} hidden>${app.line}</a>` : '';
@@ -93,7 +118,10 @@ export function sitePagesPlugin(app?: DownloadPage): Plugin {
       handler(html, ctx) {
         const current = ctx.path.replace(/index\.html$/, '');
         const filled = html
-          .replace('<!--canonical-->', () => new URL(current, SITE_URL).href)
+          .replace('<!--start-words-->', () => inApp ? '' : readFileSync(new URL('./start-words.html', import.meta.url), 'utf8')
+            .replace('{count}', String(sizes.length))
+            .replace('<!--app-sentence-->', app ? `There's an <a href="${app.path}">app for phones and tablets</a> too.` : ''))
+          .replace('<!--sizes-->', () => sizesSection(sizes))
           .replace('<!--site-header-->', () => renderHeader())
           .replace('<!--site-footer-->', () => renderFooter(current, links))
           .replace('<!--app-link-->', () => startLink)
@@ -101,14 +129,22 @@ export function sitePagesPlugin(app?: DownloadPage): Plugin {
           .replace('<!--app-device-->', () => app?.device ?? '')
           .replace('<!--app-downloads-->', () => app?.downloads ?? '')
           .replace('<!--more-from-hub-nexus-->', () => moreCards);
+        const head = filled.replace(/<!--.*?-->/gs, '').match(/<head>(.*?)<\/head>/s)?.[1];
+        const tags = inApp || current === '/404.html' ? [] : pageTags(current,
+          head?.match(/<title>([^<]+)<\/title>/)?.[1]?.trim(),
+          head?.match(/<meta name="description" content="([^"]+)"/)?.[1]?.trim());
+        if (!inApp && current === '/') tags.push({ tag: 'link', attrs: { rel: 'stylesheet', href: '/src/site/start-words.css' } });
+        for (const attrs of ICON_LINKS) tags.push({ tag: 'link', attrs });
         return {
           html: openOutboundLinksInNewTab(filled, SITE_URL),
-          tags: ICON_LINKS.map((attrs) => ({ tag: 'link', attrs, injectTo: 'head' })),
+          // Append after the charset declaration, which must stay in the first 1024 bytes.
+          tags: tags.map(tag => ({ ...tag, injectTo: 'head' })),
         };
       },
     },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemap(SITE_URL, sitemapPaths(app)) });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: buildSitemap(SITE_URL, sitemapPaths({ app, inApp })) });
+      if (!inApp) this.emitFile({ type: 'asset', fileName: SHARE_PICTURE, source: readFileSync(new URL(`./pictures/${SHARE_PICTURE}`, import.meta.url)) });
     },
   };
 }

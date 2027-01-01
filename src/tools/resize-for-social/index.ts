@@ -1,4 +1,4 @@
-import { platformSizes, type PlatformId } from '@hubnx/web-parts/platform-sizes';
+import type { PlatformId } from '@hubnx/web-parts/platform-sizes';
 import { count } from '../../core/count';
 import { isLost } from '../../core/lost';
 import { phone, pictureWord } from '../../core/phone';
@@ -8,14 +8,11 @@ import { DOWNLOAD_SIZE_MB, formatProgress, isDownloadFailure } from '../remove-b
 import { hasModelDownloaded, markModelDownloaded } from '../remove-background/state';
 import { archive, crops } from './archive';
 import { cutOutBox, draw, findSubject, type Subject } from './frame';
+import { activeSizes, platformNames } from './sizes';
 import '../controls.css';
 import './panel.css';
 
 const action = pictureWord('Download');
-const names: Record<PlatformId, string> = {
-  instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', x: 'X',
-  linkedin: 'LinkedIn', tiktok: 'TikTok', pinterest: 'Pinterest',
-};
 
 export const resizeForSocial: Tool = {
   id: 'resize-for-social',
@@ -46,11 +43,11 @@ export const resizeForSocial: Tool = {
     const status = panel.querySelector('output')!;
     const download = panel.querySelector<HTMLButtonElement>('.button-main')!;
     const groups = new Map<PlatformId, HTMLFieldSetElement>();
-    const rows = platformSizes.filter(size => !size.retired).map(size => {
+    const rows = activeSizes().map(size => {
       let group = groups.get(size.platform);
       if (!group) {
         group = document.createElement('fieldset');
-        group.innerHTML = `<legend>${names[size.platform]}</legend>`;
+        group.innerHTML = `<legend>${platformNames[size.platform]}</legend>`;
         list.append(group);
         groups.set(size.platform, group);
       }

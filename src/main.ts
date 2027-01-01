@@ -24,6 +24,26 @@ if (phone === 'android') {
 }
 const appLink = app.querySelector<HTMLAnchorElement>('.shell-start-app');
 const shell = mountShell(app, { editor, tools, appLink, onDownload: () => openDownloadDialog(editor) });
+if (!import.meta.env.PHOTO_APP) {
+  const words = document.querySelector<HTMLElement>('.start-words')!;
+  const requested = new URLSearchParams(location.search).get('tool');
+  let firstTool = tools.find(tool => tool.id === requested);
+  editor.onChange(() => {
+    const picture = editor.picture();
+    const open = picture !== null;
+    if (words.hidden === open) return;
+    if (open && words.contains(document.activeElement)) app.querySelector<HTMLElement>('.shell-open-another')!.focus();
+    words.hidden = open;
+    if (open && firstTool) {
+      const { id } = firstTool;
+      firstTool = undefined;
+      // Crop needs its open listener to set the frame before the switch calls finish().
+      queueMicrotask(() => {
+        if (editor.picture()?.bitmap === picture.bitmap) shell.selectTool(id);
+      });
+    }
+  });
+}
 // A picture that another app hands to this one.
 if (phone) void import('@hubnx/phone').then(({ onOpened }) => onOpened((picture) => void shell.openPicture(picture)));
 
